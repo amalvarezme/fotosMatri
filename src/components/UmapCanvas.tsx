@@ -328,15 +328,37 @@ export function UmapCanvas({
     [photos, filteredIds, worldToScreen, view],
   )
 
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault()
+  // Non-passive wheel listener so preventDefault reliably blocks page scroll on zoom
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const rect = el.getBoundingClientRect()
+      const mx = e.clientX - rect.left
+      const my = e.clientY - rect.top
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18
+      setView((prev) => {
+        const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor))
+        const ratio = nextScale / prev.scale
+        const cx = size.width / 2
+        const cy = size.height / 2
+        const nextTx = mx - cx - (mx - cx - prev.tx) * ratio
+        const nextTy = my - cy - (my - cy - prev.ty) * ratio
+        return { scale: nextScale, tx: nextTx, ty: nextTy }
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [size.width, size.height])
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
     const rect = containerRef.current?.getBoundingClientRect()
     if (!rect) return
     const mx = e.clientX - rect.left
     const my = e.clientY - rect.top
-    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18
     setView((prev) => {
-      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor))
+      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * 1.8))
       const ratio = nextScale / prev.scale
       const cx = size.width / 2
       const cy = size.height / 2
@@ -348,7 +370,11 @@ export function UmapCanvas({
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // ignore if capture is unavailable
+    }
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
 
     if (activePointersRef.current.size === 2) {
@@ -452,6 +478,14 @@ export function UmapCanvas({
     })
   }
 
+  const setZoomAbsolute = (targetScale: number) => {
+    setView((prev) => {
+      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale))
+      const ratio = nextScale / prev.scale
+      return { scale: nextScale, tx: prev.tx * ratio, ty: prev.ty * ratio }
+    })
+  }
+
   const resetView = () => setView({ scale: 1, tx: 0, ty: 0 })
 
   // Compute safe tooltip position
@@ -466,7 +500,7 @@ export function UmapCanvas({
     <div
       ref={containerRef}
       className="umap-stage"
-      onWheel={handleWheel}
+      onDoubleClick={handleDoubleClick}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -491,15 +525,26 @@ export function UmapCanvas({
       <div className="umap-hint desktop-hint">Rueda para zoom · Arrastra para mover · Clic para inspeccionar</div>
       <div className="umap-hint mobile-hint">Pellizca para zoom · Arrastra · Toca una foto</div>
 
-      <div className="umap-controls" onPointerDown={(e) => e.stopPropagation()}>
-        <button className="icon-btn" title="Acercar" onClick={() => zoomBy(1.4)}>
-          <Plus size={16} />
+      <div className="umap-controls umap-zoom-bar" onPointerDown={(e) => e.stopPropagation()}>
+        <button className="icon-btn" title="Alejar" onClick={() => zoomBy(1 / 1.35)}>
+          <Minus size={15} />
         </button>
-        <button className="icon-btn" title="Alejar" onClick={() => zoomBy(1 / 1.4)}>
-          <Minus size={16} />
+        <input
+          className="umap-zoom-slider"
+          type="range"
+          min={MIN_SCALE}
+          max={MAX_SCALE}
+          step={0.1}
+          value={view.scale}
+          onChange={(e) => setZoomAbsolute(Number(e.target.value))}
+          aria-label="Nivel de zoom del mapa UMAP"
+        />
+        <button className="icon-btn" title="Acercar" onClick={() => zoomBy(1.35)}>
+          <Plus size={15} />
         </button>
-        <button className="icon-btn" title="Restablecer vista" onClick={resetView}>
-          <Maximize2 size={15} />
+        <span className="umap-zoom-readout">{Math.round(view.scale * 100)}%</span>
+        <button className="icon-btn" title="Centrar y restablecer vista" onClick={resetView}>
+          <Maximize2 size={14} />
         </button>
       </div>
 
