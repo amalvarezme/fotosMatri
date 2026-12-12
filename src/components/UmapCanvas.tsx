@@ -64,6 +64,12 @@ export function UmapCanvas({
 
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
   const pinchRef = useRef<{ dist: number; scale: number; tx: number; ty: number; mx: number; my: number } | null>(null)
+  const viewRef = useRef<ViewState>(view)
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    viewRef.current = view
+  }, [view])
 
   // Observe container resize
   useEffect(() => {
@@ -328,10 +334,13 @@ export function UmapCanvas({
     [photos, filteredIds, worldToScreen, view],
   )
 
-  // Non-passive wheel listener so preventDefault reliably blocks page scroll on zoom
+  // Non-passive wheel & touch listeners so mobile browsers (iOS Safari / WhatsApp / Android)
+  // never hijack pinch-zoom or drag gestures on the canvas.
   useEffect(() => {
     const el = containerRef.current
-    if (!el) return
+    const canvas = canvasRef.current
+    if (!el || !canvas) return
+
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const rect = el.getBoundingClientRect()
@@ -348,8 +357,19 @@ export function UmapCanvas({
         return { scale: nextScale, tx: nextTx, ty: nextTy }
       })
     }
+
+    const onTouchBlock = (e: TouchEvent) => {
+      e.preventDefault()
+    }
+
     el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    canvas.addEventListener('touchstart', onTouchBlock, { passive: false })
+    canvas.addEventListener('touchmove', onTouchBlock, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      canvas.removeEventListener('touchstart', onTouchBlock)
+      canvas.removeEventListener('touchmove', onTouchBlock)
+    }
   }, [size.width, size.height])
 
   const handleDoubleClick = (e: React.MouseEvent) => {
@@ -376,6 +396,7 @@ export function UmapCanvas({
       // ignore if capture is unavailable
     }
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const curView = viewRef.current
 
     if (activePointersRef.current.size === 2) {
       const rect = containerRef.current?.getBoundingClientRect()
@@ -384,7 +405,7 @@ export function UmapCanvas({
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
       const mx = (pts[0].x + pts[1].x) / 2 - rect.left
       const my = (pts[0].y + pts[1].y) / 2 - rect.top
-      pinchRef.current = { dist, scale: view.scale, tx: view.tx, ty: view.ty, mx, my }
+      pinchRef.current = { dist, scale: curView.scale, tx: curView.tx, ty: curView.ty, mx, my }
       dragRef.current.active = false
       dragRef.current.moved = true
       setHovered(null)
@@ -397,8 +418,8 @@ export function UmapCanvas({
       moved: false,
       startX: e.clientX,
       startY: e.clientY,
-      startTx: view.tx,
-      startTy: view.ty,
+      startTx: curView.tx,
+      startTy: curView.ty,
     }
   }
 
@@ -456,16 +477,60 @@ export function UmapCanvas({
 
   const handlePointerUp = (e: React.PointerEvent) => {
     activePointersRef.current.delete(e.pointerId)
+
+    // Smoothly transition from 2-finger pinch back to 1-finger pan without freezing
+    if (activePointersRef.current.size === 1 && pinchRef.current) {
+      pinchRef.current = null
+      const remaining = [...activePointersRef.current.values()][0]
+      const curView = viewRef.current
+      dragRef.current = {
+        active: true,
+        moved: true,
+        startX: remaining.x,
+        startY: remaining.y,
+        startTx: curView.tx,
+        startTy: curView.ty,
+      }
+      return
+    }
+
     if (activePointersRef.current.size < 2) {
       pinchRef.current = null
     }
     if (!dragRef.current.active) return
     const moved = dragRef.current.moved
     dragRef.current.active = false
-    if (!moved) {
+
+    if (!moved && e.type !== 'pointercancel') {
       const rect = containerRef.current?.getBoundingClientRect()
       if (!rect) return
-      const hit = findHit(e.clientX - rect.left, e.clientY - rect.top)
+      const mx = e.clientX - rect.left
+      const my = e.clientY - rect.top
+
+      // Double-tap zoom support for one-handed touch navigation
+      if (e.pointerType !== 'mouse') {
+        const now = Date.now()
+        const last = lastTapRef.current
+        if (last && now - last.time < 280 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 36) {
+          lastTapRef.current = null
+          setView((prev) => {
+            const nextScale = prev.scale > 2.2 ? 1 : Math.min(MAX_SCALE, prev.scale * 2)
+            if (nextScale === 1) return { scale: 1, tx: 0, ty: 0 }
+            const ratio = nextScale / prev.scale
+            const cx = size.width / 2
+            const cy = size.height / 2
+            return {
+              scale: nextScale,
+              tx: mx - cx - (mx - cx - prev.tx) * ratio,
+              ty: my - cy - (my - cy - prev.ty) * ratio,
+            }
+          })
+          return
+        }
+        lastTapRef.current = { time: now, x: e.clientX, y: e.clientY }
+      }
+
+      const hit = findHit(mx, my)
       if (hit) onSelectPhoto(hit)
     }
   }
@@ -505,9 +570,9 @@ export function UmapCanvas({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      onPointerLeave={() => {
-        activePointersRef.current.clear()
-        pinchRef.current = null
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'mouse') return
+        activePointersRef.current.delete(e.pointerId)
         dragRef.current.active = false
         setHovered(null)
       }}
