@@ -1,0 +1,301 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  Music,
+  Pause,
+  Play,
+  Upload,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
+import { BalladSynth } from '../audio/balladSynth'
+import type { PhotoItem } from '../types'
+
+interface HighlightReelProps {
+  photos: PhotoItem[]
+  onInspect: (photo: PhotoItem) => void
+}
+
+const STORY_ORDER = [
+  'Preparativos',
+  'Detalles y decoración',
+  'Ceremonia',
+  'Familia y grupos',
+  'Retrato novios',
+  'Recepción y brindis',
+  'Fiesta y baile',
+]
+
+export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
+  const [scope, setScope] = useState<'highlights' | 'all60'>('highlights')
+  const [durationMs, setDurationMs] = useState(3500)
+  const [playing, setPlaying] = useState(true)
+  const [index, setIndex] = useState(0)
+
+  const [musicEnabled, setMusicEnabled] = useState(false)
+  const [customAudioUrl, setCustomAudioUrl] = useState<string | null>(null)
+  const [customAudioName, setCustomAudioName] = useState<string | null>(null)
+
+  const synthRef = useRef<BalladSynth | null>(null)
+  const audioElRef = useRef<HTMLAudioElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  // Order photos chronologically by wedding story arc
+  const slides = useMemo(() => {
+    const ordered: PhotoItem[] = []
+    for (const cat of STORY_ORDER) {
+      const group = photos
+        .filter((p) => p.category === cat)
+        .sort((a, b) => (a.pickRank ?? 999) - (b.pickRank ?? 999) || b.score - a.score)
+      ordered.push(...(scope === 'highlights' ? group.slice(0, 3) : group))
+    }
+    // Append any remaining categories not in STORY_ORDER
+    const seen = new Set(ordered.map((p) => p.id))
+    for (const p of photos) {
+      if (!seen.has(p.id)) ordered.push(p)
+    }
+    return ordered
+  }, [photos, scope])
+
+  useEffect(() => {
+    setIndex(0)
+  }, [scope, slides.length])
+
+  // Auto-advance timer
+  useEffect(() => {
+    if (!playing || slides.length <= 1) return
+    const id = window.setInterval(() => {
+      setIndex((i) => (i + 1) % slides.length)
+    }, durationMs)
+    return () => window.clearInterval(id)
+  }, [playing, slides.length, durationMs])
+
+  // Preload next slide's high-res Drive image
+  useEffect(() => {
+    if (slides.length === 0) return
+    const next = slides[(index + 1) % slides.length]
+    const img = new Image()
+    img.src = next.previewUrl
+  }, [index, slides])
+
+  // Clean up audio on unmount
+  useEffect(() => {
+    return () => {
+      synthRef.current?.dispose()
+      synthRef.current = null
+      if (customAudioUrl) URL.revokeObjectURL(customAudioUrl)
+    }
+  }, [customAudioUrl])
+
+  // Sync audio playback with playing + musicEnabled state
+  useEffect(() => {
+    const shouldPlayAudio = playing && musicEnabled
+    if (customAudioUrl && audioElRef.current) {
+      synthRef.current?.stop()
+      if (shouldPlayAudio) {
+        audioElRef.current.play().catch(() => {})
+      } else {
+        audioElRef.current.pause()
+      }
+      return
+    }
+
+    if (audioElRef.current) {
+      audioElRef.current.pause()
+    }
+    if (shouldPlayAudio) {
+      if (!synthRef.current) synthRef.current = new BalladSynth()
+      synthRef.current.start()
+    } else {
+      synthRef.current?.stop()
+    }
+  }, [playing, musicEnabled, customAudioUrl])
+
+  const handleUploadAudio = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (customAudioUrl) URL.revokeObjectURL(customAudioUrl)
+    const url = URL.createObjectURL(file)
+    setCustomAudioUrl(url)
+    setCustomAudioName(file.name)
+    setMusicEnabled(true)
+    setPlaying(true)
+  }
+
+  const clearCustomAudio = () => {
+    if (customAudioUrl) URL.revokeObjectURL(customAudioUrl)
+    setCustomAudioUrl(null)
+    setCustomAudioName(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const togglePlay = () => setPlaying((v) => !v)
+  const goPrev = () => setIndex((i) => (i - 1 + slides.length) % slides.length)
+  const goNext = () => setIndex((i) => (i + 1) % slides.length)
+
+  if (slides.length === 0) {
+    return (
+      <div className="reel-wrap">
+        <p style={{ color: 'var(--muted)' }}>No hay fotos seleccionadas para generar el resumen.</p>
+      </div>
+    )
+  }
+
+  const current = slides[index]
+  const progressPct = ((index + 1) / slides.length) * 100
+
+  return (
+    <div className="reel-scroll">
+      <div className="reel-shell">
+        <div className="reel-header">
+          <div>
+            <h2>Resumen cinematográfico</h2>
+            <p>Secuencia automática ordenada por momento de la boda (Preparativos → Ceremonia → Retratos → Fiesta).</p>
+          </div>
+          <div className="reel-header-actions">
+            <a className="btn btn-gold" href="./resumen_boda.gif" download="resumen_boda_angie_y_andres.gif">
+              <Download size={14} />
+              Descargar GIF
+            </a>
+          </div>
+        </div>
+
+        <div className="reel-stage">
+          {/* Ambient blurred background matching current slide */}
+          <img
+            key={`bg-${current.id}`}
+            src={current.thumb}
+            alt=""
+            className="reel-ambient-bg"
+            aria-hidden="true"
+          />
+          <div className="reel-vignette" />
+
+          {/* Active slide with Ken Burns motion */}
+          <div
+            key={`fg-${current.id}`}
+            className={`reel-frame ${playing ? 'ken-burns' : ''}`}
+            style={{ animationDuration: `${durationMs + 700}ms` }}
+            onClick={() => onInspect(current)}
+            title="Clic para abrir detalles"
+          >
+            <img src={current.previewUrl} onError={(e) => { (e.currentTarget as HTMLImageElement).src = current.thumb }} alt={current.name} />
+          </div>
+
+          <div className="reel-overlay-meta">
+            <span className="reel-cat">{current.category}</span>
+            <span className="reel-counter">
+              {index + 1} / {slides.length}
+            </span>
+          </div>
+
+          <button className="lightbox-nav prev" onClick={goPrev} title="Anterior">
+            <ChevronLeft size={20} />
+          </button>
+          <button className="lightbox-nav next" onClick={goNext} title="Siguiente">
+            <ChevronRight size={20} />
+          </button>
+
+          <div className="reel-progress-bar">
+            <div className="reel-progress-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+        </div>
+
+        <div className="reel-controls">
+          <div className="reel-ctrl-group">
+            <button className="btn btn-gold" onClick={togglePlay}>
+              {playing ? <Pause size={15} /> : <Play size={15} />}
+              {playing ? 'Pausar' : 'Reproducir'}
+            </button>
+            <button
+              className={`btn ${musicEnabled ? 'btn-active' : ''}`}
+              onClick={() => setMusicEnabled((v) => !v)}
+              title="Activar/silenciar música de fondo"
+            >
+              {musicEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              {musicEnabled ? 'Música ON' : 'Música OFF'}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="audio/*"
+              style={{ display: 'none' }}
+              onChange={handleUploadAudio}
+            />
+            <button
+              className="btn"
+              onClick={() => fileInputRef.current?.click()}
+              title="Cargar tu propio archivo instrumental MP3/WAV localmente"
+            >
+              <Upload size={14} />
+              {customAudioName ? 'Cambiar audio' : 'Cargar tu MP3'}
+            </button>
+            {customAudioName && (
+              <button className="btn btn-ghost" onClick={clearCustomAudio}>
+                Usar balada integrada
+              </button>
+            )}
+          </div>
+
+          <div className="reel-ctrl-group">
+            <div className="segmented" style={{ minWidth: 164, gridTemplateColumns: '1fr 1fr' }}>
+              <button className={scope === 'highlights' ? 'active' : ''} onClick={() => setScope('highlights')}>
+                Resumen (~20)
+              </button>
+              <button className={scope === 'all60' ? 'active' : ''} onClick={() => setScope('all60')}>
+                Todas ({photos.length})
+              </button>
+            </div>
+            <select
+              className="reel-select"
+              value={durationMs}
+              onChange={(e) => setDurationMs(Number(e.target.value))}
+              aria-label="Duración por foto"
+            >
+              <option value={2200}>2.2s / foto</option>
+              <option value={3500}>3.5s / foto</option>
+              <option value={5000}>5.0s / foto</option>
+            </select>
+            <a className="btn" href={current.driveUrl} target="_blank" rel="noreferrer" title="Abrir en Drive">
+              <ExternalLink size={14} />
+            </a>
+          </div>
+        </div>
+
+        <div className="reel-audio-note">
+          <Music size={14} color="#d9a76a" />
+          <span>
+            {customAudioName ? (
+              <>Reproduciendo audio local: <strong>{customAudioName}</strong></>
+            ) : (
+              <>
+                Audio integrado: balada acústica instrumental original en Mi menor (libre de copyright). Si deseas
+                escuchar tu propia versión instrumental de <em>Nothing Else Matters</em>, pulsa <strong>Cargar tu MP3</strong> (se
+                reproduce solo en tu navegador, sin subirse a GitHub).
+              </>
+            )}
+          </span>
+        </div>
+
+        {/* Interactive scrubber thumbnails */}
+        <div className="reel-strip">
+          {slides.map((p, i) => (
+            <button
+              key={p.id}
+              className={`reel-strip-item ${i === index ? 'active' : ''}`}
+              onClick={() => setIndex(i)}
+              title={`${i + 1}. ${p.category} — ${p.name}`}
+            >
+              <img src={p.thumb} alt={p.name} loading="lazy" />
+            </button>
+          ))}
+        </div>
+
+        {customAudioUrl && <audio ref={audioElRef} src={customAudioUrl} loop />}
+      </div>
+    </div>
+  )
+}

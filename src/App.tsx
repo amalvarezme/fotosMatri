@@ -3,6 +3,7 @@ import {
   Check,
   Download,
   ExternalLink,
+  Film,
   Grid,
   Map as MapIcon,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { getCategoryColor, getClusterColor, getSeriesColor } from './colors'
+import { HighlightReel } from './components/HighlightReel'
 import { Lightbox } from './components/Lightbox'
 import { UmapCanvas } from './components/UmapCanvas'
 import type { ColorMode, DatasetPayload, PhotoItem, ViewMode } from './types'
@@ -244,7 +246,11 @@ export default function App() {
         <nav className="tabs">
           <button className={`tab-btn ${viewMode === 'umap' ? 'active' : ''}`} onClick={() => setViewMode('umap')}>
             <MapIcon size={14} />
-            Mapa UMAP
+            Mapa
+          </button>
+          <button className={`tab-btn ${viewMode === 'reel' ? 'active' : ''}`} onClick={() => setViewMode('reel')}>
+            <Film size={14} />
+            Resumen
           </button>
           <button className={`tab-btn ${viewMode === 'selected' ? 'active' : ''}`} onClick={() => setViewMode('selected')}>
             <Star size={14} />
@@ -472,6 +478,13 @@ export default function App() {
             focusPhotoId={focusPhotoId}
             onClearFocus={() => setFocusPhotoId(null)}
             onSelectPhoto={setLightboxPhoto}
+          />
+        )}
+
+        {viewMode === 'reel' && (
+          <HighlightReel
+            photos={selectedPhotos.length > 0 ? selectedPhotos : data.photos.filter((p) => p.selected)}
+            onInspect={setLightboxPhoto}
           />
         )}
 

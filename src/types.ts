@@ -36,4 +36,4 @@ export interface DatasetPayload {
 }
 
 export type ColorMode = 'category' | 'series' | 'cluster';
-export type ViewMode = 'umap' | 'selected' | 'all';
+export type ViewMode = 'umap' | 'reel' | 'selected' | 'all';
