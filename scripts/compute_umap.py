@@ -1,0 +1,244 @@
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import open_clip
+import torch
+import umap
+from PIL import Image
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import normalize
+
+ROOT = Path(__file__).resolve().parent.parent
+META_FILE = ROOT / "scripts" / "drive_files.json"
+RAW_DIR = ROOT / "data" / "thumbs_raw"
+WEB_DIR = ROOT / "public" / "thumbs"
+OUT_DIR = ROOT / "public" / "data"
+OUT_FILE = OUT_DIR / "photos.json"
+FOLDER_URL = "https://drive.google.com/drive/folders/1Cq6RKJcSRHILzEzNdkZ8gqJJH1_lqYgs"
+
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Zero-shot labels for Spanish wedding gallery categorization
+CATEGORY_PROMPTS = [
+    ("Ceremonia", "wedding ceremony altar vows bride and groom exchange rings church or outdoor arch"),
+    ("Retrato novios", "romantic portrait of bride and groom couple posing together wedding photography"),
+    ("Familia y grupos", "large group photo of wedding guests family and friends smiling posing together"),
+    ("Fiesta y baile", "wedding party reception dance floor people dancing celebrating lights night"),
+    ("Recepción y brindis", "wedding reception dinner table toast champagne glasses speeches guests seated"),
+    ("Detalles y decoración", "wedding details bouquet flowers rings cake table centerpiece invitation decor"),
+    ("Preparativos", "bride or groom getting ready wedding dress suit shoes makeup preparation"),
+]
+
+
+def compute_quality(img_path: Path):
+    with Image.open(img_path) as im:
+        rgb = im.convert("RGB")
+        w, h = rgb.size
+        gray = np.asarray(rgb.convert("L"), dtype=np.float32)
+
+    # Sharpness via discrete 2D Laplacian variance
+    if gray.shape[0] > 2 and gray.shape[1] > 2:
+        lap = (
+            -4.0 * gray[1:-1, 1:-1]
+            + gray[:-2, 1:-1]
+            + gray[2:, 1:-1]
+            + gray[1:-1, :-2]
+            + gray[1:-1, 2:]
+        )
+        sharp = float(lap.var())
+    else:
+        sharp = 0.0
+
+    # Exposure balance: peak near mean brightness ~125
+    mean_lum = float(gray.mean())
+    exposure = max(0.0, 1.0 - abs(mean_lum - 128.0) / 128.0)
+
+    # Contrast via RMS std
+    contrast = min(1.0, float(gray.std()) / 64.0)
+    return sharp, exposure, contrast, w, h
+
+
+def robust_norm(arr: np.ndarray) -> np.ndarray:
+    lo, hi = np.percentile(arr, [5, 95])
+    if hi - lo < 1e-8:
+        return np.zeros_like(arr, dtype=np.float32)
+    return np.clip((arr - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
+
+
+def main():
+    items = json.loads(META_FILE.read_text(encoding="utf-8"))
+    valid_items = []
+    for it in items:
+        raw_path = RAW_DIR / f"{it['id']}.jpg"
+        web_path = WEB_DIR / f"{it['id']}.webp"
+        if raw_path.exists() and web_path.exists():
+            valid_items.append(it)
+    print(f"Processing {len(valid_items)}/{len(items)} valid photos...")
+
+    # 1. Quality metrics (sharpness, exposure, contrast)
+    sharps, exposures, contrasts, dims = [], [], [], []
+    for it in valid_items:
+        s, e, c, w, h = compute_quality(RAW_DIR / f"{it['id']}.jpg")
+        sharps.append(np.log1p(max(0.0, s)))
+        exposures.append(e)
+        contrasts.append(c)
+        dims.append((w, h))
+
+    sharp_n = robust_norm(np.array(sharps, dtype=np.float32))
+    exp_n = np.array(exposures, dtype=np.float32)
+    con_n = np.array(contrasts, dtype=np.float32)
+
+    # 2. CLIP embeddings
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"Loading OpenCLIP ViT-B-32 on {device}...")
+    model, _, preprocess = open_clip.create_model_and_transforms("ViT-B-32", pretrained="laion2b_s34b_b79k")
+    model = model.to(device).eval()
+    tokenizer = open_clip.get_tokenizer("ViT-B-32")
+
+    # Zero-shot text features
+    text_tokens = tokenizer([p[1] for p in CATEGORY_PROMPTS]).to(device)
+    with torch.no_grad():
+        text_features = model.encode_text(text_tokens)
+        text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+
+    batch_size = 64
+    emb_list = []
+    for start in range(0, len(valid_items), batch_size):
+        batch_items = valid_items[start : start + batch_size]
+        imgs = []
+        for it in batch_items:
+            with Image.open(RAW_DIR / f"{it['id']}.jpg") as im:
+                imgs.append(preprocess(im.convert("RGB")))
+        tensor = torch.stack(imgs).to(device)
+        with torch.no_grad():
+            feats = model.encode_image(tensor)
+            feats = feats / feats.norm(dim=-1, keepdim=True)
+            emb_list.append(feats.cpu().numpy())
+        if (start + batch_size) % 256 == 0 or start + batch_size >= len(valid_items):
+            print(f"Embedded {min(start + batch_size, len(valid_items))}/{len(valid_items)}", flush=True)
+
+    embeddings = np.vstack(emb_list).astype(np.float32)
+    embeddings_norm = normalize(embeddings)
+
+    # Zero-shot category assignment
+    sims = embeddings_norm @ text_features.cpu().numpy().T
+    cat_indices = sims.argmax(axis=1)
+    categories = [CATEGORY_PROMPTS[i][0] for i in cat_indices]
+
+    # CLIP semantic people/smiling/sharp-portrait bonus (more robust than Haar on candid wedding photos)
+    bonus_prompts = [
+        "clear smiling human faces portrait bride groom guests looking at camera",
+        "no people empty room blurry out of focus dark motion blur",
+    ]
+    with torch.no_grad():
+        bonus_tok = tokenizer(bonus_prompts).to(device)
+        bonus_feat = model.encode_text(bonus_tok)
+        bonus_feat = bonus_feat / bonus_feat.norm(dim=-1, keepdim=True)
+    b_sims = embeddings_norm @ bonus_feat.cpu().numpy().T
+    face_bonus = robust_norm(b_sims[:, 0] - b_sims[:, 1])
+    face_counts = [1 if fb > 0.55 else 0 for fb in face_bonus]
+    quality = 0.45 * sharp_n + 0.20 * exp_n + 0.15 * con_n + 0.20 * face_bonus
+
+    # 3. UMAP 2D projection
+    print("Computing UMAP 2D projection...")
+    reducer = umap.UMAP(
+        n_components=2,
+        n_neighbors=18,
+        min_dist=0.18,
+        metric="cosine",
+        random_state=42,
+    )
+    coords = reducer.fit_transform(embeddings_norm)
+
+    # Normalize coordinates cleanly to [-1, 1] preserving aspect ratio
+    c_min = coords.min(axis=0)
+    c_max = coords.max(axis=0)
+    span = max(float(c_max[0] - c_min[0]), float(c_max[1] - c_min[1]), 1e-6)
+    center = (c_min + c_max) / 2.0
+    coords_norm = (coords - center) / (span / 2.0)
+
+    # 4. 60 diverse representative picks via K-Means (k=60) + centrality/quality/faces
+    n_picks = min(60, len(valid_items))
+    print(f"Selecting {n_picks} representative photos...")
+    km60 = KMeans(n_clusters=n_picks, n_init=20, random_state=42)
+    fine_labels = km60.fit_predict(embeddings_norm)
+    centers60 = normalize(km60.cluster_centers_)
+
+    selected_idx = set()
+    pick_rank_map = {}
+    scored_picks = []
+
+    for c in range(n_picks):
+        idxs = np.where(fine_labels == c)[0]
+        if len(idxs) == 0:
+            continue
+        cent_sim = embeddings_norm[idxs] @ centers60[c]
+        # Normalize centrality within cluster
+        cs_min, cs_max = cent_sim.min(), cent_sim.max()
+        cent_n = (cent_sim - cs_min) / (cs_max - cs_min + 1e-8)
+        combined = 0.42 * cent_n + 0.40 * quality[idxs] + 0.18 * face_bonus[idxs]
+        best_local = int(np.argmax(combined))
+        best_idx = int(idxs[best_local])
+        scored_picks.append((float(combined[best_local] + 0.25 * quality[best_idx]), best_idx))
+
+    scored_picks.sort(reverse=True)
+    for rank, (_, idx) in enumerate(scored_picks, 1):
+        selected_idx.add(idx)
+        pick_rank_map[idx] = rank
+
+    # Broad clusters (k=8) for optional color mode
+    km_broad = KMeans(n_clusters=8, n_init=15, random_state=42)
+    broad_labels = km_broad.fit_predict(embeddings_norm)
+
+    # Build output JSON
+    cat_counts = {}
+    series_counts = {}
+    photos = []
+    for i, it in enumerate(valid_items):
+        w, h = dims[i]
+        cat = categories[i]
+        cat_counts[cat] = cat_counts.get(cat, 0) + 1
+        series_counts[it["series"]] = series_counts.get(it["series"], 0) + 1
+        photos.append(
+            {
+                "id": it["id"],
+                "name": it["name"],
+                "series": it["series"],
+                "x": round(float(coords_norm[i, 0]), 5),
+                "y": round(float(coords_norm[i, 1]), 5),
+                "cluster": int(broad_labels[i]),
+                "fineCluster": int(fine_labels[i]),
+                "category": cat,
+                "selected": i in selected_idx,
+                "pickRank": pick_rank_map.get(i),
+                "score": round(float(quality[i]), 4),
+                "sharpness": round(float(sharp_n[i]), 4),
+                "faces": int(face_counts[i]),
+                "aspect": round(float(w / max(h, 1)), 4),
+                "thumb": f"thumbs/{it['id']}.webp",
+                "previewUrl": f"https://drive.google.com/thumbnail?id={it['id']}&sz=w1600",
+                "driveUrl": f"https://drive.google.com/file/d/{it['id']}/view",
+            }
+        )
+
+    payload = {
+        "title": "Boda Angie & Andrés",
+        "subtitle": "Explorador UMAP de 882 fotografías y selección curada de 60 momentos",
+        "folderUrl": FOLDER_URL,
+        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "total": len(photos),
+        "defaultSelectedCount": len(selected_idx),
+        "series": [{"name": k, "count": v} for k, v in sorted(series_counts.items())],
+        "categories": [{"name": p[0], "count": cat_counts.get(p[0], 0)} for p in CATEGORY_PROMPTS if cat_counts.get(p[0], 0) > 0],
+        "photos": photos,
+    }
+
+    OUT_FILE.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"Wrote {OUT_FILE} ({OUT_FILE.stat().st_size / 1e3:.1f} KB)")
+    print(f"Selected: {len(selected_idx)} | Categories: {cat_counts}")
+
+
+if __name__ == "__main__":
+    main()

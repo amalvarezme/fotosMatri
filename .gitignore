@@ -1,0 +1,8 @@
+node_modules
+dist
+data/thumbs_raw
+*.log
+.DS_Store
+__pycache__
+*.pyc
+.venv
