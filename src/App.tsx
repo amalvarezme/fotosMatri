@@ -38,9 +38,7 @@ export default function App() {
 
   const [viewMode, setViewMode] = useState<ViewMode>('umap')
   const [colorMode, setColorMode] = useState<ColorMode>('category')
-  const [sidebarOpen, setSidebarOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth > 900 : true,
-  )
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
@@ -227,13 +225,16 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
           <button
-            className="icon-btn"
+            className={`btn ${sidebarOpen ? 'btn-active' : ''}`}
             onClick={() => setSidebarOpen((v) => !v)}
-            title="Mostrar/ocultar filtros"
+            title="Mostrar/ocultar panel de filtros"
+            aria-expanded={sidebarOpen}
           >
-            <SlidersHorizontal size={16} />
+            <SlidersHorizontal size={15} />
+            <span className="action-label">Filtros</span>
+            {activeFilterCount > 0 && <span className="tab-count">{activeFilterCount}</span>}
           </button>
           <div className="brand">
             <h1>{data.title}</h1>
