@@ -41,6 +41,7 @@ select {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -211,6 +212,20 @@ select {
 
 .sidebar.collapsed {
   display: none;
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+.sidebar-mobile-header {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .section-label {
@@ -404,6 +419,8 @@ input[type='range'] {
   background: radial-gradient(circle at 50% 45%, #171411 0%, #0e0d0c 72%);
   cursor: grab;
   user-select: none;
+  touch-action: none;
+  -webkit-user-select: none;
 }
 
 .umap-stage:active {
@@ -438,6 +455,14 @@ input[type='range'] {
   font-size: 0.72rem;
   color: var(--muted);
   pointer-events: none;
+  max-width: calc(100% - 88px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-hint {
+  display: none;
 }
 
 .umap-floating-badge {
@@ -794,25 +819,150 @@ input[type='range'] {
 @media (max-width: 900px) {
   .topbar {
     flex-wrap: wrap;
-    padding: 10px 14px;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .brand h1 {
+    font-size: 1.3rem;
+  }
+  .brand span {
+    font-size: 0.68rem;
+  }
+  .top-actions .action-label {
+    display: none;
+  }
+  .top-actions .btn {
+    padding: 7px 9px;
+  }
+  .tabs {
+    order: 3;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 3px;
+  }
+  .tab-btn {
+    justify-content: center;
+    padding: 7px 6px;
+    font-size: 0.74rem;
+    gap: 4px;
+  }
+  .sidebar-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(2px);
+    z-index: 19;
+  }
+  .sidebar-mobile-header {
+    display: flex;
   }
   .sidebar {
     position: absolute;
     left: 0;
     top: 0;
     bottom: 0;
-    box-shadow: 20px 0 50px rgba(0, 0, 0, 0.55);
+    width: min(300px, 86vw);
+    box-shadow: 20px 0 50px rgba(0, 0, 0, 0.65);
+  }
+  .desktop-hint {
+    display: none;
+  }
+  .mobile-hint {
+    display: block;
+    left: 12px;
+    bottom: 12px;
+    font-size: 0.68rem;
+    padding: 5px 10px;
+  }
+  .umap-controls {
+    right: 12px;
+    bottom: 12px;
+  }
+  .umap-floating-badge {
+    top: 10px;
+    left: 10px;
+    font-size: 0.68rem;
+    padding: 4px 10px;
+    max-width: calc(100% - 20px);
+  }
+  .lightbox-backdrop {
+    padding: 10px;
   }
   .lightbox-modal {
-    grid-template-columns: 1fr;
-    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    max-height: 94vh;
+    max-height: 94dvh;
+    overflow-y: auto;
   }
   .lightbox-media {
-    min-height: 260px;
-    max-height: 52vh;
+    min-height: 220px;
+    max-height: 50dvh;
+    flex-shrink: 0;
+  }
+  .lightbox-media img {
+    max-height: 50dvh;
+  }
+  .lightbox-nav {
+    width: 34px;
+    height: 34px;
+  }
+  .lightbox-nav.prev {
+    left: 8px;
+  }
+  .lightbox-nav.next {
+    right: 8px;
   }
   .lightbox-side {
     border-left: none;
     border-top: 1px solid var(--border);
+    padding: 14px;
+    gap: 12px;
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 640px) {
+  .grid-scroll {
+    padding: 14px 12px 32px;
+  }
+  .grid-header h2 {
+    font-size: 1.4rem;
+  }
+  .grid-header p {
+    font-size: 0.74rem;
+  }
+  .photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .photo-card-body {
+    padding: 7px 8px 8px;
+  }
+  .photo-card-name {
+    font-size: 0.7rem;
+  }
+  .photo-card-meta {
+    font-size: 0.64rem;
+  }
+  .select-fab {
+    width: 32px;
+    height: 32px;
+    top: 6px;
+    right: 6px;
+  }
+  .rank-badge {
+    font-size: 0.6rem;
+    padding: 2px 5px;
+    top: 6px;
+    left: 6px;
+  }
+}
+
+@media (pointer: coarse) {
+  .tooltip {
+    display: none;
   }
 }

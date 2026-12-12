@@ -36,7 +36,9 @@ export default function App() {
 
   const [viewMode, setViewMode] = useState<ViewMode>('umap')
   const [colorMode, setColorMode] = useState<ColorMode>('category')
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth > 900 : true,
+  )
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
@@ -78,6 +80,16 @@ export default function App() {
         setSelectedIds(new Set(payload.photos.filter((p) => p.selected).map((p) => p.id)))
       })
       .catch((err) => setError(err.message))
+  }, [])
+
+  // Close sidebar automatically on small screens when switching to a narrower viewport
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 900px)')
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setSidebarOpen(false)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
   }, [])
 
   // Persist user selection
@@ -249,17 +261,30 @@ export default function App() {
         <div className="top-actions">
           <button className="btn btn-gold" onClick={() => exportSelection('csv')} title="Descargar CSV de fotos elegidas">
             <Download size={14} />
-            Exportar CSV
+            <span className="action-label">Exportar CSV</span>
           </button>
           <a className="btn" href={data.folderUrl} target="_blank" rel="noreferrer" title="Abrir carpeta en Google Drive">
             <ExternalLink size={14} />
-            Drive
+            <span className="action-label">Drive</span>
           </a>
         </div>
       </header>
 
       <div className="workspace">
+        {sidebarOpen && (
+          <div
+            className="sidebar-backdrop"
+            onClick={() => setSidebarOpen(false)}
+            aria-hidden="true"
+          />
+        )}
         <aside className={`sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
+          <div className="sidebar-mobile-header">
+            <span>Filtros y controles</span>
+            <button className="icon-btn" onClick={() => setSidebarOpen(false)} title="Cerrar filtros">
+              <X size={16} />
+            </button>
+          </div>
           <div className="stats-card">
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
               <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>Curaduría</span>

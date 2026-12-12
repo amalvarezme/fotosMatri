@@ -62,6 +62,9 @@ export function UmapCanvas({
     startTy: number
   }>({ active: false, moved: false, startX: 0, startY: 0, startTx: 0, startTy: 0 })
 
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
+  const pinchRef = useRef<{ dist: number; scale: number; tx: number; ty: number; mx: number; my: number } | null>(null)
+
   // Observe container resize
   useEffect(() => {
     const el = containerRef.current
@@ -344,8 +347,25 @@ export function UmapCanvas({
   }
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return
+    if (e.pointerType === 'mouse' && e.button !== 0) return
     e.currentTarget.setPointerCapture(e.pointerId)
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+
+    if (activePointersRef.current.size === 2) {
+      const rect = containerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const pts = [...activePointersRef.current.values()]
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
+      const mx = (pts[0].x + pts[1].x) / 2 - rect.left
+      const my = (pts[0].y + pts[1].y) / 2 - rect.top
+      pinchRef.current = { dist, scale: view.scale, tx: view.tx, ty: view.ty, mx, my }
+      dragRef.current.active = false
+      dragRef.current.moved = true
+      setHovered(null)
+      return
+    }
+
+    pinchRef.current = null
     dragRef.current = {
       active: true,
       moved: false,
@@ -362,6 +382,28 @@ export function UmapCanvas({
     const mx = e.clientX - rect.left
     const my = e.clientY - rect.top
 
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    }
+
+    if (activePointersRef.current.size === 2 && pinchRef.current) {
+      const pts = [...activePointersRef.current.values()]
+      const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
+      const midX = (pts[0].x + pts[1].x) / 2 - rect.left
+      const midY = (pts[0].y + pts[1].y) / 2 - rect.top
+      const p = pinchRef.current
+      if (p.dist > 10) {
+        const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, p.scale * (newDist / p.dist)))
+        const ratio = nextScale / p.scale
+        const cx = size.width / 2
+        const cy = size.height / 2
+        const nextTx = midX - cx - (p.mx - cx - p.tx) * ratio
+        const nextTy = midY - cy - (p.my - cy - p.ty) * ratio
+        setView({ scale: nextScale, tx: nextTx, ty: nextTy })
+      }
+      return
+    }
+
     if (dragRef.current.active) {
       const dx = e.clientX - dragRef.current.startX
       const dy = e.clientY - dragRef.current.startY
@@ -377,6 +419,7 @@ export function UmapCanvas({
       return
     }
 
+    if (e.pointerType !== 'mouse') return
     const hit = findHit(mx, my)
     if (hit) {
       setHovered({ photo: hit, mx: e.clientX, my: e.clientY })
@@ -386,6 +429,10 @@ export function UmapCanvas({
   }
 
   const handlePointerUp = (e: React.PointerEvent) => {
+    activePointersRef.current.delete(e.pointerId)
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current = null
+    }
     if (!dragRef.current.active) return
     const moved = dragRef.current.moved
     dragRef.current.active = false
@@ -423,7 +470,10 @@ export function UmapCanvas({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onPointerLeave={() => {
+        activePointersRef.current.clear()
+        pinchRef.current = null
         dragRef.current.active = false
         setHovered(null)
       }}
@@ -433,12 +483,13 @@ export function UmapCanvas({
       <div className="umap-floating-badge">
         <Sparkles size={13} color="#d9a76a" />
         <span>
-          <strong>{filteredIds.size}</strong> fotos · <strong>{overlayPhotos.length}</strong> en vista previa · zoom{' '}
+          <strong>{filteredIds.size}</strong> fotos · <strong>{overlayPhotos.length}</strong> en mapa ·{' '}
           <strong>{view.scale.toFixed(1)}×</strong>
         </span>
       </div>
 
-      <div className="umap-hint">Rueda para zoom · Arrastra para mover · Clic para inspeccionar</div>
+      <div className="umap-hint desktop-hint">Rueda para zoom · Arrastra para mover · Clic para inspeccionar</div>
+      <div className="umap-hint mobile-hint">Pellizca para zoom · Arrastra · Toca una foto</div>
 
       <div className="umap-controls" onPointerDown={(e) => e.stopPropagation()}>
         <button className="icon-btn" title="Acercar" onClick={() => zoomBy(1.4)}>
