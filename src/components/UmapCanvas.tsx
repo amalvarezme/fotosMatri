@@ -24,7 +24,7 @@ interface ViewState {
 }
 
 const MIN_SCALE = 0.5
-const MAX_SCALE = 17
+const MAX_SCALE = 25
 
 function getPhotoColor(p: PhotoItem, mode: ColorMode): string {
   if (mode === 'series') return getSeriesColor(p.series)
