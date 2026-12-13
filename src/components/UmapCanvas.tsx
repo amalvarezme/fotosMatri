@@ -98,7 +98,6 @@ export function UmapCanvas({
   const pinchRef = useRef<{ dist: number; scale: number; tx: number; ty: number; mx: number; my: number } | null>(null)
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null)
   const hitBoxesRef = useRef<Array<{ p: PhotoItem; sx: number; sy: number; w: number; h: number; isSel: boolean }>>([])
-  const drawnCountRef = useRef(0)
 
   // Observe container resize
   useEffect(() => {
@@ -236,12 +235,11 @@ export function UmapCanvas({
     const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
     const toDraw: Array<{ p: PhotoItem; sx: number; sy: number; w: number; h: number; isSel: boolean }> = []
     const cache = imgCacheRef.current
-    let loadedCandidates = 0
 
     for (let i = 0; i < pool.length && toDraw.length < maxCandidates; i++) {
       const p = pool[i]
       const isSel = sIds.has(p.id)
-      if (onlySel && !zoomedIn && !isSel && !p.selected) continue
+      if (onlySel && !zoomedIn && !isSel) continue
       if (hiCluster !== null && p.fineCluster !== hiCluster) continue
 
       const sx = cx + p.x * bs * v.scale
@@ -286,13 +284,11 @@ export function UmapCanvas({
 
       placedBoxes.push(box)
       if (img.complete && img.naturalWidth > 0) {
-        loadedCandidates++
         toDraw.push({ p, sx, sy, w, h, isSel })
       }
     }
 
     hitBoxesRef.current = toDraw
-    drawnCountRef.current = loadedCandidates
 
     // Draw non-selected first, selected last (no expensive per-frame shadowBlur!)
     const hoveredId = hoveredIdRef.current
@@ -716,13 +712,14 @@ export function UmapCanvas({
       <div className="umap-floating-badge">
         <Sparkles size={13} color="#d9a76a" />
         <span>
-          <strong>{filteredIds.size}</strong> fotos · <strong>{drawnCountRef.current}</strong> en mapa ·{' '}
+          <strong>{filteredIds.size}</strong> fotos · <strong>{selectedIds.size}</strong> elegidas ·{' '}
           <strong>{view.scale.toFixed(1)}×</strong>
         </span>
         <button
           className="umap-reset-chip"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => {
+            setLastTouched(null)
             resetView()
             onResetGrouping()
           }}
