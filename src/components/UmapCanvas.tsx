@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2, Minus, Plus, Sparkles } from 'lucide-react'
+import { Maximize2, Minus, Plus, RotateCcw, Sparkles } from 'lucide-react'
 import { getCategoryColor, getClusterColor, getSeriesColor } from '../colors'
 import type { ColorMode, PhotoItem } from '../types'
 
@@ -13,6 +13,7 @@ interface UmapCanvasProps {
   highlightCluster: number | null
   focusPhotoId: string | null
   onClearFocus: () => void
+  onResetGrouping: () => void
   onToggleSelect: (id: string) => void
   onSelectPhoto: (photo: PhotoItem) => void
 }
@@ -42,6 +43,7 @@ export function UmapCanvas({
   highlightCluster,
   focusPhotoId,
   onClearFocus,
+  onResetGrouping,
   onToggleSelect,
   onSelectPhoto,
 }: UmapCanvasProps) {
@@ -639,6 +641,18 @@ export function UmapCanvas({
           <strong>{filteredIds.size}</strong> fotos · <strong>{overlayPhotos.length}</strong> en mapa ·{' '}
           <strong>{view.scale.toFixed(1)}×</strong>
         </span>
+        <button
+          className="umap-reset-chip"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            resetView()
+            onResetGrouping()
+          }}
+          title="Reiniciar agrupamiento, filtros, zoom y selección inicial de 60 fotos"
+        >
+          <RotateCcw size={12} />
+          <span>Reiniciar</span>
+        </button>
       </div>
 
       <div className="umap-hint desktop-hint">Clic en foto para seleccionar/deseleccionar · Rueda para zoom · Arrastra para mover</div>

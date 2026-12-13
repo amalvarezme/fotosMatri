@@ -153,6 +153,18 @@ def main():
     face_counts = [1 if fb > 0.55 else 0 for fb in face_bonus]
     quality = 0.45 * sharp_n + 0.20 * exp_n + 0.15 * con_n + 0.20 * face_bonus
 
+    # Zero-shot animal/pet score for post-wedding-at-home photos
+    pet_prompts = [
+        "happy couple or family at home with pet dog or cat animal in the photo",
+        "people posing with no dogs cats pets or animals",
+    ]
+    with torch.no_grad():
+        pet_tok = tokenizer(pet_prompts).to(device)
+        pet_feat = model.encode_text(pet_tok)
+        pet_feat = pet_feat / pet_feat.norm(dim=-1, keepdim=True)
+    p_sims = embeddings_norm @ pet_feat.cpu().numpy().T
+    pet_scores = robust_norm(p_sims[:, 0] - p_sims[:, 1])
+
     # 3. Combine CLIP visual embeddings with standardized date/time features for UMAP 2D
     dates_map = {}
     if DATES_FILE.exists():
@@ -239,9 +251,9 @@ def main():
         "Detalles y decoración": 0.35,
     }
     CATEGORY_QUOTAS = {
-        "Retrato novios": 15,
-        "Ceremonia": 13,
-        "Familia y grupos": 10,
+        "Familia y grupos": 12,
+        "Retrato novios": 14,
+        "Ceremonia": 12,
         "Fiesta y baile": 10,
         "Preparativos": 9,
         "Recepción y brindis": 2,
@@ -266,31 +278,52 @@ def main():
     selected_idx = set()
     chosen_list = []
 
-    # Fill priority quotas using diverse cluster representatives first, then highest-quality remaining photos
+    # Step A: Guarantee at least 6 post-wedding-at-home photos (series == "Familia" / 2026-10-26),
+    # prioritizing those with dogs/cats/pets + highest visual quality.
+    post_wedding_idxs = [i for i, it in enumerate(valid_items) if it["series"] == "Familia"]
+    if post_wedding_idxs:
+        post_ranked = sorted(
+            [
+                (0.55 * float(pet_scores[i]) + 0.45 * float(quality[i]), i)
+                for i in post_wedding_idxs
+            ],
+            reverse=True,
+        )
+        for sc, idx in post_ranked[:6]:
+            selected_idx.add(idx)
+            chosen_list.append((sc + 0.25, idx))
+        print(
+            "Forced post-wedding (Familia) picks:",
+            [(valid_items[idx]["name"], round(float(pet_scores[idx]), 2), round(float(quality[idx]), 2)) for _, idx in post_ranked[:6]],
+        )
+
+    # Step B: Fill priority quotas using diverse cluster representatives first, then highest-quality remaining photos
     for cat, quota in CATEGORY_QUOTAS.items():
         if quota <= 0:
             continue
+        already_in_cat = sum(1 for i in selected_idx if categories[i] == cat)
+        target_for_cat = max(quota, already_in_cat)
         # Cluster reps of this category
         rep_candidates = sorted(
             [(sc, idx) for sc, idx in cluster_best.values() if categories[idx] == cat and idx not in selected_idx],
             reverse=True,
         )
-        picked_for_cat = 0
+        picked_for_cat = already_in_cat
         for sc, idx in rep_candidates:
-            if picked_for_cat >= quota or len(selected_idx) >= n_picks:
+            if picked_for_cat >= target_for_cat or len(selected_idx) >= n_picks:
                 break
             selected_idx.add(idx)
             chosen_list.append((sc + 0.25 * float(quality[idx]), idx))
             picked_for_cat += 1
 
         # If category needs more picks to reach its quota, take best remaining photos in that category
-        if picked_for_cat < quota and len(selected_idx) < n_picks:
+        if picked_for_cat < target_for_cat and len(selected_idx) < n_picks:
             extra_candidates = sorted(
                 [(float(quality[i] + 0.2 * face_bonus[i]), i) for i in range(len(valid_items)) if categories[i] == cat and i not in selected_idx],
                 reverse=True,
             )
             for sc, idx in extra_candidates:
-                if picked_for_cat >= quota or len(selected_idx) >= n_picks:
+                if picked_for_cat >= target_for_cat or len(selected_idx) >= n_picks:
                     break
                 selected_idx.add(idx)
                 chosen_list.append((sc, idx))

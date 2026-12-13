@@ -20,7 +20,7 @@ import { MusicPlayer } from './components/MusicPlayer'
 import { UmapCanvas } from './components/UmapCanvas'
 import type { ColorMode, DatasetPayload, PhotoItem, ViewMode } from './types'
 
-const STORAGE_KEY = 'fotosMatri_selected_v2'
+const STORAGE_KEY = 'fotosMatri_selected_v3'
 const TARGET_COUNT = 60
 
 function downloadFile(content: string, filename: string, mime: string) {
@@ -488,6 +488,11 @@ export default function App() {
             highlightCluster={highlightCluster}
             focusPhotoId={focusPhotoId}
             onClearFocus={() => setFocusPhotoId(null)}
+            onResetGrouping={() => {
+              clearFilters()
+              resetToAutoPicks()
+              setColorMode('category')
+            }}
             onToggleSelect={toggleSelect}
             onSelectPhoto={setLightboxPhoto}
           />
