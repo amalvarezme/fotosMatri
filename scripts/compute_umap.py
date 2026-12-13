@@ -202,9 +202,9 @@ def main():
         angle = 2.0 * np.pi * (hr_filled / 24.0)
         hr_sin = np.sin(angle).reshape(-1, 1)
         hr_cos = np.cos(angle).reshape(-1, 1)
-        time_feats = np.hstack([ts_scaled * 0.45, hr_sin * 0.35, hr_cos * 0.35]).astype(np.float32)
+        time_feats = np.hstack([ts_scaled * 0.12, hr_sin * 0.12, hr_cos * 0.12]).astype(np.float32)
         umap_input = normalize(np.hstack([embeddings_norm, time_feats]))
-        print("UMAP input: CLIP visual embeddings + weighted date/time features")
+        print("UMAP input: CLIP visual embeddings + gentle date/time features")
     else:
         umap_input = embeddings_norm
 
