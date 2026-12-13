@@ -8,7 +8,7 @@ import torch
 import umap
 from PIL import Image
 from sklearn.cluster import KMeans
-from sklearn.preprocessing import normalize
+from sklearn.preprocessing import StandardScaler, normalize
 
 ROOT = Path(__file__).resolve().parent.parent
 META_FILE = ROOT / "scripts" / "drive_files.json"
@@ -163,12 +163,23 @@ def main():
     )
     coords = reducer.fit_transform(embeddings_norm)
 
-    # Normalize coordinates cleanly to [-0.95, 0.95] preserving aspect ratio
-    c_min = coords.min(axis=0)
-    c_max = coords.max(axis=0)
-    span = max(float(c_max[0] - c_min[0]), float(c_max[1] - c_min[1]), 1e-6)
-    center = (c_min + c_max) / 2.0
-    coords_norm = (coords - center) / (span / 1.9)
+    # Apply StandardScaler independently on X and Y to balance both axes,
+    # then scale by the 99th-percentile radius to fill [-0.95, 0.95] cleanly.
+    scaler = StandardScaler()
+    coords_std = scaler.fit_transform(coords)
+    max_abs_x = float(np.percentile(np.abs(coords_std[:, 0]), 99.5))
+    max_abs_y = float(np.percentile(np.abs(coords_std[:, 1]), 99.5))
+    scale_x = 0.94 / max(max_abs_x, 1e-6)
+    scale_y = 0.94 / max(max_abs_y, 1e-6)
+    coords_norm = np.column_stack([
+        np.clip(coords_std[:, 0] * scale_x, -0.98, 0.98),
+        np.clip(coords_std[:, 1] * scale_y, -0.98, 0.98),
+    ])
+    print(
+        f"UMAP raw std=({coords.std(axis=0)[0]:.3f}, {coords.std(axis=0)[1]:.3f}) -> "
+        f"StandardScaler bounds: x=[{coords_norm[:,0].min():.3f}, {coords_norm[:,0].max():.3f}], "
+        f"y=[{coords_norm[:,1].min():.3f}, {coords_norm[:,1].max():.3f}]"
+    )
 
     # 4. 60 diverse representative picks via K-Means (k=60) + centrality/quality/faces
     n_picks = min(60, len(valid_items))

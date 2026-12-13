@@ -249,13 +249,13 @@ export function UmapCanvas({
     ctx.globalAlpha = 1
 
     // 2. Draw thumbnail overlays (back-to-front so selected photos sit on top)
-    // Keep generous non-overlapping spacing at EVERY zoom level so photos are always clearly legible.
-    const thumbBase = Math.max(30, Math.min(72, 26 + view.scale * 7.2))
+    // Half-size thumbnails with non-overlapping spacing so many more photos fit cleanly.
+    const thumbBase = Math.max(15, Math.min(36, 13 + view.scale * 3.6))
     const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
     const toDraw: Array<{ p: PhotoItem; sx: number; sy: number; w: number; h: number; isSel: boolean }> = []
 
     const cache = imgCacheRef.current
-    const pad = Math.max(6, Math.min(12, 5 + view.scale * 0.6))
+    const pad = Math.max(4, Math.min(8, 3.5 + view.scale * 0.4))
     for (const p of overlayPhotos) {
       const inHighlight = highlightCluster === null || p.fineCluster === highlightCluster
       if (!inHighlight) continue
@@ -321,15 +321,15 @@ export function UmapCanvas({
       ctx.stroke()
 
       if (isSel) {
-        const badgeR = Math.max(5.5, Math.min(8, drawW * 0.14))
-        const bx = x + drawW - badgeR * 0.35
-        const by = y + badgeR * 0.35
+        const badgeR = Math.max(3.8, Math.min(5.8, drawW * 0.17))
+        const bx = x + drawW - badgeR * 0.3
+        const by = y + badgeR * 0.3
         ctx.save()
         ctx.beginPath()
         ctx.arc(bx, by, badgeR, 0, Math.PI * 2)
         ctx.fillStyle = '#22c55e'
         ctx.fill()
-        ctx.lineWidth = 1.2
+        ctx.lineWidth = 1
         ctx.strokeStyle = '#0e0d0c'
         ctx.stroke()
         // Checkmark stroke
@@ -338,7 +338,7 @@ export function UmapCanvas({
         ctx.lineTo(bx - badgeR * 0.1, by + badgeR * 0.34)
         ctx.lineTo(bx + badgeR * 0.44, by - badgeR * 0.32)
         ctx.strokeStyle = '#062611'
-        ctx.lineWidth = 1.6
+        ctx.lineWidth = 1.2
         ctx.lineCap = 'round'
         ctx.lineJoin = 'round'
         ctx.stroke()
