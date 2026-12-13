@@ -421,11 +421,139 @@ input[type='range'] {
 }
 
 /* UMAP Stage */
+.umap-panel {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.umap-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.umap-group-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.umap-color-segmented {
+  flex-shrink: 0;
+  min-width: 196px;
+}
+
+.umap-color-segmented button {
+  padding: 4px 10px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.umap-group-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.umap-group-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.umap-group-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.71rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.umap-group-chip:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-strong);
+}
+
+.umap-group-chip.active {
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+  color: var(--gold);
+}
+
+.umap-group-chip.dimmed {
+  opacity: 0.42;
+}
+
+.umap-group-chip.static {
+  cursor: default;
+}
+
+.umap-group-chip-count {
+  font-size: 0.65rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sidebar-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.sidebar-nav-btn.active {
+  background: var(--gold-soft);
+  border-color: var(--gold-border);
+  color: var(--gold);
+}
+
+.sidebar-nav-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .umap-stage {
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 100%;
+  min-height: 0;
   overflow: hidden;
   background: radial-gradient(circle at 50% 45%, #171411 0%, #0e0d0c 72%);
   cursor: grab;
@@ -1413,6 +1541,13 @@ input[type='range'] {
     font-size: 0.64rem;
     padding: 4px 10px;
     max-width: calc(100% - 20px);
+  }
+  .umap-group-bar {
+    padding: 6px 10px;
+    gap: 8px;
+  }
+  .umap-color-segmented {
+    min-width: 176px;
   }
   .umap-floating-badge {
     top: 10px;

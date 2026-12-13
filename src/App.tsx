@@ -5,9 +5,9 @@ import {
   Film,
   Grid,
   Map as MapIcon,
+  Menu,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   Sparkles,
   Star,
   X,
@@ -260,11 +260,11 @@ export default function App() {
           <button
             className={`btn ${sidebarOpen ? 'btn-active' : ''}`}
             onClick={() => setSidebarOpen((v) => !v)}
-            title="Mostrar/ocultar panel de filtros"
+            title="Mostrar/ocultar menú y filtros"
             aria-expanded={sidebarOpen}
           >
-            <SlidersHorizontal size={15} />
-            <span className="action-label">Filtros</span>
+            <Menu size={15} />
+            <span className="action-label">Menú</span>
             {activeFilterCount > 0 && <span className="tab-count">{activeFilterCount}</span>}
           </button>
           <div className="brand">
@@ -318,10 +318,39 @@ export default function App() {
         )}
         <aside className={`sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
           <div className="sidebar-mobile-header">
-            <span>Filtros y controles</span>
-            <button className="icon-btn" onClick={() => setSidebarOpen(false)} title="Cerrar filtros">
+            <span>Menú y filtros</span>
+            <button className="icon-btn" onClick={() => setSidebarOpen(false)} title="Cerrar menú">
               <X size={16} />
             </button>
+          </div>
+          <div>
+            <p className="section-label">Navegación</p>
+            <div className="sidebar-nav">
+              {([
+                { id: 'reel', label: 'Resumen', icon: Film },
+                { id: 'umap', label: 'Mapa', icon: MapIcon },
+                { id: 'selected', label: 'Selección', icon: Star, count: selectedIds.size },
+                { id: 'all', label: 'Todas', icon: Grid, count: filteredPhotos.length },
+              ] as const).map((item) => {
+                const Icon = item.icon
+                return (
+                  <button
+                    key={item.id}
+                    className={`sidebar-nav-btn ${viewMode === item.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setViewMode(item.id)
+                      if (window.matchMedia('(max-width: 900px)').matches) setSidebarOpen(false)
+                    }}
+                  >
+                    <span className="sidebar-nav-left">
+                      <Icon size={14} />
+                      <span>{item.label}</span>
+                    </span>
+                    {'count' in item && <span className="legend-count">{item.count}</span>}
+                  </button>
+                )
+              })}
+            </div>
           </div>
           <div className="stats-card">
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
@@ -362,127 +391,97 @@ export default function App() {
           </div>
 
           {viewMode === 'umap' && (
+            <div>
+              <p className="section-label">Fotos superpuestas en el mapa</p>
+              <label className="toggle-row" style={{ marginBottom: 8 }}>
+                <span>Solo elegidas al alejar (auto al hacer zoom)</span>
+                <input
+                  type="checkbox"
+                  checked={showSelectedOnlyOverlay}
+                  onChange={(e) => setShowSelectedOnlyOverlay(e.target.checked)}
+                />
+              </label>
+              {!showSelectedOnlyOverlay && (
+                <>
+                  <div className="slider-row">
+                    <span>Cantidad visible</span>
+                    <strong>{overlayCount}</strong>
+                  </div>
+                  <input
+                    type="range"
+                    min={15}
+                    max={180}
+                    step={5}
+                    value={overlayCount}
+                    onChange={(e) => setOverlayCount(Number(e.target.value))}
+                  />
+                </>
+              )}
+            </div>
+          )}
+
+          {viewMode !== 'umap' && (
             <>
               <div>
-                <p className="section-label">Colorear puntos por</p>
-                <div className="segmented">
-                  <button className={colorMode === 'category' ? 'active' : ''} onClick={() => setColorMode('category')}>
-                    Categoría
-                  </button>
-                  <button className={colorMode === 'series' ? 'active' : ''} onClick={() => setColorMode('series')}>
-                    Serie
-                  </button>
-                  <button className={colorMode === 'cluster' ? 'active' : ''} onClick={() => setColorMode('cluster')}>
-                    Grupo
-                  </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <p className="section-label" style={{ margin: 0 }}>Categorías (IA)</p>
+                  {activeCategories.size > 0 && (
+                    <button className="btn-ghost" style={{ fontSize: '0.68rem', cursor: 'pointer' }} onClick={() => setActiveCategories(new Set())}>
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+                <div className="chip-list">
+                  {data.categories.map((cat) => {
+                    const isActive = activeCategories.has(cat.name)
+                    const dimmed = activeCategories.size > 0 && !isActive
+                    return (
+                      <button
+                        key={cat.name}
+                        className={`legend-item ${isActive ? 'active' : ''} ${dimmed ? 'dimmed' : ''}`}
+                        onClick={() => toggleCategory(cat.name)}
+                      >
+                        <span className="legend-left">
+                          <span className="dot" style={{ background: getCategoryColor(cat.name) }} />
+                          <span className="legend-name">{cat.name}</span>
+                        </span>
+                        <span className="legend-count">{cat.count}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
               <div>
-                <p className="section-label">Fotos superpuestas en el mapa</p>
-                <label className="toggle-row" style={{ marginBottom: 8 }}>
-                  <span>Solo elegidas al alejar (auto al hacer zoom)</span>
-                  <input
-                    type="checkbox"
-                    checked={showSelectedOnlyOverlay}
-                    onChange={(e) => setShowSelectedOnlyOverlay(e.target.checked)}
-                  />
-                </label>
-                {!showSelectedOnlyOverlay && (
-                  <>
-                    <div className="slider-row">
-                      <span>Cantidad visible</span>
-                      <strong>{overlayCount}</strong>
-                    </div>
-                    <input
-                      type="range"
-                      min={15}
-                      max={180}
-                      step={5}
-                      value={overlayCount}
-                      onChange={(e) => setOverlayCount(Number(e.target.value))}
-                    />
-                  </>
-                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <p className="section-label" style={{ margin: 0 }}>Series / Cámaras</p>
+                  {activeSeries.size > 0 && (
+                    <button className="btn-ghost" style={{ fontSize: '0.68rem', cursor: 'pointer' }} onClick={() => setActiveSeries(new Set())}>
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+                <div className="chip-list">
+                  {data.series.map((s) => {
+                    const isActive = activeSeries.has(s.name)
+                    const dimmed = activeSeries.size > 0 && !isActive
+                    return (
+                      <button
+                        key={s.name}
+                        className={`legend-item ${isActive ? 'active' : ''} ${dimmed ? 'dimmed' : ''}`}
+                        onClick={() => toggleSeries(s.name)}
+                      >
+                        <span className="legend-left">
+                          <span className="dot" style={{ background: getSeriesColor(s.name) }} />
+                          <span className="legend-name">{s.name}</span>
+                        </span>
+                        <span className="legend-count">{s.count}</span>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             </>
-          )}
-
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <p className="section-label" style={{ margin: 0 }}>Categorías (IA)</p>
-              {activeCategories.size > 0 && (
-                <button className="btn-ghost" style={{ fontSize: '0.68rem', cursor: 'pointer' }} onClick={() => setActiveCategories(new Set())}>
-                  Limpiar
-                </button>
-              )}
-            </div>
-            <div className="chip-list">
-              {data.categories.map((cat) => {
-                const isActive = activeCategories.has(cat.name)
-                const dimmed = activeCategories.size > 0 && !isActive
-                return (
-                  <button
-                    key={cat.name}
-                    className={`legend-item ${isActive ? 'active' : ''} ${dimmed ? 'dimmed' : ''}`}
-                    onClick={() => toggleCategory(cat.name)}
-                  >
-                    <span className="legend-left">
-                      <span className="dot" style={{ background: getCategoryColor(cat.name) }} />
-                      <span className="legend-name">{cat.name}</span>
-                    </span>
-                    <span className="legend-count">{cat.count}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <p className="section-label" style={{ margin: 0 }}>Series / Cámaras</p>
-              {activeSeries.size > 0 && (
-                <button className="btn-ghost" style={{ fontSize: '0.68rem', cursor: 'pointer' }} onClick={() => setActiveSeries(new Set())}>
-                  Limpiar
-                </button>
-              )}
-            </div>
-            <div className="chip-list">
-              {data.series.map((s) => {
-                const isActive = activeSeries.has(s.name)
-                const dimmed = activeSeries.size > 0 && !isActive
-                return (
-                  <button
-                    key={s.name}
-                    className={`legend-item ${isActive ? 'active' : ''} ${dimmed ? 'dimmed' : ''}`}
-                    onClick={() => toggleSeries(s.name)}
-                  >
-                    <span className="legend-left">
-                      <span className="dot" style={{ background: getSeriesColor(s.name) }} />
-                      <span className="legend-name">{s.name}</span>
-                    </span>
-                    <span className="legend-count">{s.count}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {colorMode === 'cluster' && viewMode === 'umap' && (
-            <div>
-              <p className="section-label">Grupos visuales</p>
-              <div className="chip-list">
-                {clusterCounts.map((c) => (
-                  <div key={c.idx} className="legend-item" style={{ cursor: 'default' }}>
-                    <span className="legend-left">
-                      <span className="dot" style={{ background: getClusterColor(c.idx) }} />
-                      <span className="legend-name">{c.name}</span>
-                    </span>
-                    <span className="legend-count">{c.count}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
           )}
 
           <label className="toggle-row">
@@ -503,26 +502,83 @@ export default function App() {
         </aside>
 
         {viewMode === 'umap' && (
-          <UmapCanvas
-            photos={data.photos}
-            filteredIds={filteredIds}
-            selectedIds={selectedIds}
-            colorMode={colorMode}
-            overlayCount={overlayCount}
-            showSelectedOnlyOverlay={showSelectedOnlyOverlay}
-            highlightCluster={highlightCluster}
-            focusPhotoId={focusPhotoId}
-            onClearFocus={() => setFocusPhotoId(null)}
-            onResetGrouping={() => {
-              clearFilters()
-              resetToAutoPicks()
-              setColorMode('category')
-              setShowSelectedOnlyOverlay(true)
-              setOverlayCount(TARGET_COUNT)
-            }}
-            onToggleSelect={toggleSelect}
-            onSelectPhoto={setLightboxPhoto}
-          />
+          <div className="umap-panel">
+            <div className="umap-group-bar">
+              <div className="segmented umap-color-segmented">
+                <button className={colorMode === 'category' ? 'active' : ''} onClick={() => setColorMode('category')}>
+                  Categoría
+                </button>
+                <button className={colorMode === 'series' ? 'active' : ''} onClick={() => setColorMode('series')}>
+                  Serie
+                </button>
+                <button className={colorMode === 'cluster' ? 'active' : ''} onClick={() => setColorMode('cluster')}>
+                  Grupo
+                </button>
+              </div>
+              <div className="umap-group-chips">
+                {colorMode === 'category' &&
+                  data.categories.map((cat) => {
+                    const isActive = activeCategories.has(cat.name)
+                    const dimmed = activeCategories.size > 0 && !isActive
+                    return (
+                      <button
+                        key={cat.name}
+                        className={`umap-group-chip ${isActive ? 'active' : ''} ${dimmed ? 'dimmed' : ''}`}
+                        onClick={() => toggleCategory(cat.name)}
+                      >
+                        <span className="dot" style={{ background: getCategoryColor(cat.name) }} />
+                        <span>{cat.name}</span>
+                        <span className="umap-group-chip-count">{cat.count}</span>
+                      </button>
+                    )
+                  })}
+                {colorMode === 'series' &&
+                  data.series.map((s) => {
+                    const isActive = activeSeries.has(s.name)
+                    const dimmed = activeSeries.size > 0 && !isActive
+                    return (
+                      <button
+                        key={s.name}
+                        className={`umap-group-chip ${isActive ? 'active' : ''} ${dimmed ? 'dimmed' : ''}`}
+                        onClick={() => toggleSeries(s.name)}
+                      >
+                        <span className="dot" style={{ background: getSeriesColor(s.name) }} />
+                        <span>{s.name}</span>
+                        <span className="umap-group-chip-count">{s.count}</span>
+                      </button>
+                    )
+                  })}
+                {colorMode === 'cluster' &&
+                  clusterCounts.map((c) => (
+                    <div key={c.idx} className="umap-group-chip static">
+                      <span className="dot" style={{ background: getClusterColor(c.idx) }} />
+                      <span>{c.name}</span>
+                      <span className="umap-group-chip-count">{c.count}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+            <UmapCanvas
+              photos={data.photos}
+              filteredIds={filteredIds}
+              selectedIds={selectedIds}
+              colorMode={colorMode}
+              overlayCount={overlayCount}
+              showSelectedOnlyOverlay={showSelectedOnlyOverlay}
+              highlightCluster={highlightCluster}
+              focusPhotoId={focusPhotoId}
+              onClearFocus={() => setFocusPhotoId(null)}
+              onResetGrouping={() => {
+                clearFilters()
+                resetToAutoPicks()
+                setColorMode('category')
+                setShowSelectedOnlyOverlay(true)
+                setOverlayCount(TARGET_COUNT)
+              }}
+              onToggleSelect={toggleSelect}
+              onSelectPhoto={setLightboxPhoto}
+            />
+          </div>
         )}
 
         {viewMode === 'reel' && (
