@@ -249,14 +249,13 @@ export function UmapCanvas({
     ctx.globalAlpha = 1
 
     // 2. Draw thumbnail overlays (back-to-front so selected photos sit on top)
-    const thumbBase = Math.max(28, Math.min(68, 26 + view.scale * 8.5))
+    // Keep generous non-overlapping spacing at EVERY zoom level so photos are always clearly legible.
+    const thumbBase = Math.max(30, Math.min(72, 26 + view.scale * 7.2))
     const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
     const toDraw: Array<{ p: PhotoItem; sx: number; sy: number; w: number; h: number; isSel: boolean }> = []
 
     const cache = imgCacheRef.current
-    // Greedy collision avoidance when zoomed out; progressively relax spacing on zoom so more photos appear
-    const allowOverlap = view.scale >= 2.8
-    const pad = view.scale >= 2.0 ? -4 : view.scale >= 1.35 ? 1 : 4
+    const pad = Math.max(6, Math.min(12, 5 + view.scale * 0.6))
     for (const p of overlayPhotos) {
       const inHighlight = highlightCluster === null || p.fineCluster === highlightCluster
       if (!inHighlight) continue
@@ -268,17 +267,15 @@ export function UmapCanvas({
 
       const isSel = selectedIds.has(p.id)
       const aspect = Math.max(0.68, Math.min(1.5, p.aspect || 1.33))
-      const base = isSel ? thumbBase * 1.08 : thumbBase * 0.84
+      const base = isSel ? thumbBase * 1.06 : thumbBase * 0.9
       const w = aspect >= 1 ? base * aspect * 0.82 : base * 0.82
       const h = aspect >= 1 ? base * 0.82 : (base / aspect) * 0.82
 
       const box = { x1: sx - w / 2 - pad, y1: sy - h / 2 - pad, x2: sx + w / 2 + pad, y2: sy + h / 2 + pad }
-      if (!allowOverlap) {
-        const collides = placedBoxes.some(
-          (b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2),
-        )
-        if (collides) continue
-      }
+      const collides = placedBoxes.some(
+        (b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2),
+      )
+      if (collides) continue
       placedBoxes.push(box)
       toDraw.push({ p, sx, sy, w, h, isSel })
     }
