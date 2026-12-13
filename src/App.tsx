@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Check,
   Download,
   ExternalLink,
   Film,
@@ -17,6 +16,7 @@ import { getCategoryColor, getClusterColor, getSeriesColor } from './colors'
 import { HighlightReel } from './components/HighlightReel'
 import { Lightbox } from './components/Lightbox'
 import { MusicPlayer } from './components/MusicPlayer'
+import { PhotoCard } from './components/PhotoCard'
 import { UmapCanvas } from './components/UmapCanvas'
 import type { ColorMode, DatasetPayload, PhotoItem, ViewMode } from './types'
 
@@ -72,7 +72,7 @@ export default function App() {
   const [focusPhotoId, setFocusPhotoId] = useState<string | null>(null)
 
   const [lightboxPhoto, setLightboxPhoto] = useState<PhotoItem | null>(null)
-  const [allLimit, setAllLimit] = useState(80)
+  const [allLimit, setAllLimit] = useState(60)
   const [customAudioActive, setCustomAudioActive] = useState(false)
 
   // Load dataset (revalidate so updated UMAP coordinates appear immediately)
@@ -155,21 +155,26 @@ export default function App() {
     })
   }
 
-  const filteredPhotos = useMemo(() => {
+  // Decouple sorting/filtering from selectedIds so toggling a star in "Todas" never re-sorts all 865 photos
+  const baseFilteredPhotos = useMemo(() => {
     if (!data) return []
     const q = search.trim().toLowerCase()
     return data.photos
       .filter((p) => {
         if (activeCategories.size > 0 && !activeCategories.has(p.category)) return false
         if (activeSeries.size > 0 && !activeSeries.has(p.series)) return false
-        if (onlySelectedFilter && !selectedIds.has(p.id)) return false
         if (q && !p.name.toLowerCase().includes(q) && !p.category.toLowerCase().includes(q) && !p.series.toLowerCase().includes(q)) {
           return false
         }
         return true
       })
       .sort(compareByDateAsc)
-  }, [data, search, activeCategories, activeSeries, onlySelectedFilter, selectedIds])
+  }, [data, search, activeCategories, activeSeries])
+
+  const filteredPhotos = useMemo(() => {
+    if (!onlySelectedFilter) return baseFilteredPhotos
+    return baseFilteredPhotos.filter((p) => selectedIds.has(p.id))
+  }, [baseFilteredPhotos, onlySelectedFilter, selectedIds])
 
   const filteredIds = useMemo(() => new Set(filteredPhotos.map((p) => p.id)), [filteredPhotos])
 
@@ -552,29 +557,15 @@ export default function App() {
             ) : (
               <div className="photo-grid">
                 {selectedPhotos.map((p, i) => (
-                  <div key={p.id} className="photo-card selected" onClick={() => setLightboxPhoto(p)}>
-                    <div className="photo-thumb-wrap">
-                      <img src={p.thumb} alt={p.name} loading="lazy" />
-                      <span className="rank-badge">#{i + 1}</span>
-                      <button
-                        className="select-fab selected"
-                        title="Quitar de selección"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          toggleSelect(p.id)
-                        }}
-                      >
-                        <Check size={14} />
-                      </button>
-                    </div>
-                    <div className="photo-card-body">
-                      <div className="photo-card-name">{p.name}</div>
-                      <div className="photo-card-meta">
-                        <span>{p.category}</span>
-                        <span>{formatShortDate(p.capturedAt) ?? `${Math.round(p.score * 100)} pts`}</span>
-                      </div>
-                    </div>
-                  </div>
+                  <PhotoCard
+                    key={p.id}
+                    photo={p}
+                    isSelected={true}
+                    badge={`#${i + 1}`}
+                    metaRight={formatShortDate(p.capturedAt) ?? `${Math.round(p.score * 100)} pts`}
+                    onOpen={setLightboxPhoto}
+                    onToggleSelect={toggleSelect}
+                  />
                 ))}
               </div>
             )}
@@ -598,40 +589,22 @@ export default function App() {
               {filteredPhotos.slice(0, allLimit).map((p) => {
                 const isSel = selectedIds.has(p.id)
                 return (
-                  <div
+                  <PhotoCard
                     key={p.id}
-                    className={`photo-card ${isSel ? 'selected' : ''}`}
-                    onClick={() => setLightboxPhoto(p)}
-                  >
-                    <div className="photo-thumb-wrap">
-                      <img src={p.thumb} alt={p.name} loading="lazy" />
-                      {p.pickRank && isSel && <span className="rank-badge">Auto #{p.pickRank}</span>}
-                      <button
-                        className={`select-fab ${isSel ? 'selected' : ''}`}
-                        title={isSel ? 'Quitar de selección' : 'Agregar a selección'}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          toggleSelect(p.id)
-                        }}
-                      >
-                        {isSel ? <Check size={14} /> : <Star size={14} />}
-                      </button>
-                    </div>
-                    <div className="photo-card-body">
-                      <div className="photo-card-name">{p.name}</div>
-                      <div className="photo-card-meta">
-                        <span>{p.category}</span>
-                        <span>{formatShortDate(p.capturedAt) ?? p.series}</span>
-                      </div>
-                    </div>
-                  </div>
+                    photo={p}
+                    isSelected={isSel}
+                    badge={p.pickRank && isSel ? `Auto #${p.pickRank}` : null}
+                    metaRight={formatShortDate(p.capturedAt) ?? p.series}
+                    onOpen={setLightboxPhoto}
+                    onToggleSelect={toggleSelect}
+                  />
                 )
               })}
             </div>
 
             {filteredPhotos.length > allLimit && (
               <div className="load-more-wrap">
-                <button className="btn" onClick={() => setAllLimit((n) => n + 120)}>
+                <button className="btn" onClick={() => setAllLimit((n) => n + 60)}>
                   Mostrar más ({filteredPhotos.length - allLimit} restantes)
                 </button>
               </div>

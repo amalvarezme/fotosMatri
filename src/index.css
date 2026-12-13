@@ -714,6 +714,8 @@ input[type='range'] {
   overflow: hidden;
   cursor: pointer;
   transition: transform 0.16s ease, border-color 0.16s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: 230px;
 }
 
 .photo-card:hover {
