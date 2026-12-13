@@ -196,10 +196,10 @@ def main():
     else:
         umap_input = embeddings_norm
 
-    print("Computing UMAP 2D projection (n_neighbors=20)...")
+    print("Computing UMAP 2D projection (n_neighbors=40)...")
     reducer = umap.UMAP(
         n_components=2,
-        n_neighbors=20,
+        n_neighbors=40,
         min_dist=0.18,
         metric="cosine",
         random_state=42,
@@ -207,20 +207,17 @@ def main():
     coords = reducer.fit_transform(umap_input)
 
     # Apply StandardScaler independently on X and Y to balance both axes,
-    # then scale by the 99th-percentile radius to fill [-0.95, 0.95] cleanly.
+    # then symmetrically center and fill [-0.92, 0.92].
     scaler = StandardScaler()
     coords_std = scaler.fit_transform(coords)
-    max_abs_x = float(np.percentile(np.abs(coords_std[:, 0]), 99.5))
-    max_abs_y = float(np.percentile(np.abs(coords_std[:, 1]), 99.5))
-    scale_x = 0.94 / max(max_abs_x, 1e-6)
-    scale_y = 0.94 / max(max_abs_y, 1e-6)
-    coords_norm = np.column_stack([
-        np.clip(coords_std[:, 0] * scale_x, -0.98, 0.98),
-        np.clip(coords_std[:, 1] * scale_y, -0.98, 0.98),
-    ])
+    c_min = coords_std.min(axis=0)
+    c_max = coords_std.max(axis=0)
+    center = (c_min + c_max) / 2.0
+    half_span = np.maximum((c_max - c_min) / 2.0, 1e-6)
+    coords_norm = ((coords_std - center) / half_span) * 0.92
     print(
         f"UMAP raw std=({coords.std(axis=0)[0]:.3f}, {coords.std(axis=0)[1]:.3f}) -> "
-        f"StandardScaler bounds: x=[{coords_norm[:,0].min():.3f}, {coords_norm[:,0].max():.3f}], "
+        f"StandardScaler centered bounds: x=[{coords_norm[:,0].min():.3f}, {coords_norm[:,0].max():.3f}], "
         f"y=[{coords_norm[:,1].min():.3f}, {coords_norm[:,1].max():.3f}]"
     )
 
