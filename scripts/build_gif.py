@@ -1,4 +1,6 @@
 import json
+import tempfile
+import urllib.request
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
@@ -7,6 +9,10 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = ROOT / "public" / "data" / "photos.json"
 RAW_DIR = ROOT / "data" / "thumbs_raw"
 OUT_GIF = ROOT / "public" / "resumen_boda.gif"
+
+GIF_SIZE = (1280, 720)
+GIF_COLORS = 256
+GIF_FRAME_DURATION_MS = 1800
 
 STORY_ORDER = [
     "Preparativos",
@@ -19,25 +25,45 @@ STORY_ORDER = [
 ]
 
 
-def make_frame(img_path: Path, size=(640, 360)) -> Image.Image:
+def fetch_highres(photo: dict, cache_dir: Path) -> Path:
+    """Download high-res Drive preview (w1600) with fallback to local thumbnail."""
+    dest = cache_dir / f"{photo['id']}.jpg"
+    url = photo.get("previewUrl") or f"https://drive.google.com/thumbnail?id={photo['id']}&sz=w1600"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = resp.read()
+        if data:
+            dest.write_bytes(data)
+            with Image.open(dest) as im:
+                im.verify()
+            return dest
+    except Exception as exc:
+        print(f"  Warning: high-res fetch failed for {photo['name']} ({exc}); using local thumb.")
+    return RAW_DIR / f"{photo['id']}.jpg"
+
+
+def make_frame(img_path: Path, size=GIF_SIZE) -> Image.Image:
     with Image.open(img_path) as src:
-        src = src.convert("RGB")
+        src = ImageOps.exif_transpose(src).convert("RGB")
         # Ambient blurred background matching the frame aspect
         bg = ImageOps.fit(src, size, method=Image.Resampling.LANCZOS)
-        bg = bg.filter(ImageFilter.GaussianBlur(radius=18))
+        blur_radius = max(18, round(size[0] * 0.025))
+        bg = bg.filter(ImageFilter.GaussianBlur(radius=blur_radius))
         # Darken background slightly so foreground pops
         overlay = Image.new("RGB", size, (14, 13, 12))
         bg = Image.blend(bg, overlay, 0.42)
 
         # Foreground fitted inside frame preserving aspect ratio
+        pad = max(28, round(size[0] * 0.032))
         fg = src.copy()
-        fg.thumbnail((size[0] - 28, size[1] - 28), Image.Resampling.LANCZOS)
+        fg.thumbnail((size[0] - pad * 2, size[1] - pad * 2), Image.Resampling.LANCZOS)
         x = (size[0] - fg.width) // 2
         y = (size[1] - fg.height) // 2
 
         # Soft gold hairline border around foreground photo
         draw = ImageDraw.Draw(bg)
-        draw.rectangle([x - 2, y - 2, x + fg.width + 1, y + fg.height + 1], outline=(217, 167, 106), width=1)
+        draw.rectangle([x - 2, y - 2, x + fg.width + 1, y + fg.height + 1], outline=(217, 167, 106), width=2)
         bg.paste(fg, (x, y))
         return bg
 
@@ -54,15 +80,27 @@ def main():
         chosen.extend(cat_photos[:3])
 
     chosen = chosen[:18]
-    print(f"Building animated GIF with {len(chosen)} highlights...")
+    print(f"Building {GIF_SIZE[0]}x{GIF_SIZE[1]} animated GIF ({GIF_COLORS} colors) with {len(chosen)} highlights...")
 
     frames = []
-    for p in chosen:
-        img_path = RAW_DIR / f"{p['id']}.jpg"
-        if not img_path.exists():
-            continue
-        frame = make_frame(img_path, size=(560, 320))
-        frames.append(frame.convert("P", palette=Image.Palette.ADAPTIVE, colors=128))
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        for p in chosen:
+            img_path = fetch_highres(p, tmp_dir)
+            if not img_path.exists():
+                print(f"  Skipping missing {p['name']}")
+                continue
+            with Image.open(img_path) as im:
+                w, h = im.size
+            print(f"  Frame {len(frames) + 1}/{len(chosen)}: {p['name']} ({w}x{h})")
+            frame = make_frame(img_path, size=GIF_SIZE)
+            frames.append(
+                frame.quantize(
+                    colors=GIF_COLORS,
+                    method=Image.Quantize.MEDIANCUT,
+                    dither=Image.Dither.FLOYDSTEINBERG,
+                )
+            )
 
     if not frames:
         raise RuntimeError("No frames created")
@@ -72,7 +110,7 @@ def main():
         OUT_GIF,
         save_all=True,
         append_images=frames[1:],
-        duration=1800,
+        duration=GIF_FRAME_DURATION_MS,
         loop=0,
         optimize=True,
     )
