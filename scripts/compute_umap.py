@@ -18,6 +18,15 @@ OUT_DIR = ROOT / "public" / "data"
 OUT_FILE = OUT_DIR / "photos.json"
 FOLDER_URL = "https://drive.google.com/drive/folders/1Cq6RKJcSRHILzEzNdkZ8gqJJH1_lqYgs"
 
+# Off-topic outlier photos excluded from the wedding UMAP
+EXCLUDED_NAMES = {
+    "Familia_31.JPG", "Familia_32.JPG", "Familia_33.JPG", "Familia_34.JPG",
+    "Familia_35.JPG", "Familia_36.JPG", "Familia_37.JPG", "Familia_39.JPG",
+    "Familia_40.JPG", "Familia_41.JPG", "Familia_42.JPG", "Familia_43.JPG",
+    "Familia_46.JPG", "Familia_47.JPG", "Familia_48.JPG", "Familia_49.JPG",
+    "Familia_50.JPG",
+}
+
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Zero-shot labels for Spanish wedding gallery categorization
@@ -71,6 +80,8 @@ def main():
     items = json.loads(META_FILE.read_text(encoding="utf-8"))
     valid_items = []
     for it in items:
+        if it["name"] in EXCLUDED_NAMES:
+            continue
         raw_path = RAW_DIR / f"{it['id']}.jpg"
         web_path = WEB_DIR / f"{it['id']}.webp"
         if raw_path.exists() and web_path.exists():
@@ -142,22 +153,22 @@ def main():
     quality = 0.45 * sharp_n + 0.20 * exp_n + 0.15 * con_n + 0.20 * face_bonus
 
     # 3. UMAP 2D projection
-    print("Computing UMAP 2D projection...")
+    print("Computing UMAP 2D projection (n_neighbors=20)...")
     reducer = umap.UMAP(
         n_components=2,
-        n_neighbors=18,
+        n_neighbors=20,
         min_dist=0.18,
         metric="cosine",
         random_state=42,
     )
     coords = reducer.fit_transform(embeddings_norm)
 
-    # Normalize coordinates cleanly to [-1, 1] preserving aspect ratio
+    # Normalize coordinates cleanly to [-0.95, 0.95] preserving aspect ratio
     c_min = coords.min(axis=0)
     c_max = coords.max(axis=0)
     span = max(float(c_max[0] - c_min[0]), float(c_max[1] - c_min[1]), 1e-6)
     center = (c_min + c_max) / 2.0
-    coords_norm = (coords - center) / (span / 2.0)
+    coords_norm = (coords - center) / (span / 1.9)
 
     # 4. 60 diverse representative picks via K-Means (k=60) + centrality/quality/faces
     n_picks = min(60, len(valid_items))
