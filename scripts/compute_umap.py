@@ -12,6 +12,7 @@ from sklearn.preprocessing import StandardScaler, normalize
 
 ROOT = Path(__file__).resolve().parent.parent
 META_FILE = ROOT / "scripts" / "drive_files.json"
+DATES_FILE = ROOT / "scripts" / "photo_dates.json"
 RAW_DIR = ROOT / "data" / "thumbs_raw"
 WEB_DIR = ROOT / "public" / "thumbs"
 OUT_DIR = ROOT / "public" / "data"
@@ -152,7 +153,49 @@ def main():
     face_counts = [1 if fb > 0.55 else 0 for fb in face_bonus]
     quality = 0.45 * sharp_n + 0.20 * exp_n + 0.15 * con_n + 0.20 * face_bonus
 
-    # 3. UMAP 2D projection
+    # 3. Combine CLIP visual embeddings with standardized date/time features for UMAP 2D
+    dates_map = {}
+    if DATES_FILE.exists():
+        dates_map = json.loads(DATES_FILE.read_text(encoding="utf-8"))
+
+    timestamps = []
+    hours = []
+    captured_strs = []
+    for it in valid_items:
+        iso = dates_map.get(it["id"])
+        captured_strs.append(iso)
+        if iso:
+            dt = datetime.fromisoformat(iso)
+            timestamps.append(dt.timestamp())
+            hours.append(dt.hour + dt.minute / 60.0 + dt.second / 3600.0)
+        else:
+            timestamps.append(np.nan)
+            hours.append(np.nan)
+
+    ts_arr = np.array(timestamps, dtype=np.float64)
+    hr_arr = np.array(hours, dtype=np.float64)
+    valid_ts = np.isfinite(ts_arr)
+    n_with_date = int(valid_ts.sum())
+    print(f"EXIF timestamps available for {n_with_date}/{len(valid_items)} photos")
+
+    if n_with_date > 0:
+        med_ts = float(np.nanmedian(ts_arr))
+        med_hr = float(np.nanmedian(hr_arr))
+        ts_filled = np.where(valid_ts, ts_arr, med_ts)
+        hr_filled = np.where(valid_ts, hr_arr, med_hr)
+        # Robustly standardize linear timeline so a different day doesn't dominate intra-wedding hours
+        ts_scaled = StandardScaler().fit_transform(ts_filled.reshape(-1, 1))
+        ts_scaled = np.clip(ts_scaled, -2.5, 2.5)
+        # Cyclical time-of-day encoding (captures ceremony afternoon vs reception evening vs night party)
+        angle = 2.0 * np.pi * (hr_filled / 24.0)
+        hr_sin = np.sin(angle).reshape(-1, 1)
+        hr_cos = np.cos(angle).reshape(-1, 1)
+        time_feats = np.hstack([ts_scaled * 0.45, hr_sin * 0.35, hr_cos * 0.35]).astype(np.float32)
+        umap_input = normalize(np.hstack([embeddings_norm, time_feats]))
+        print("UMAP input: CLIP visual embeddings + weighted date/time features")
+    else:
+        umap_input = embeddings_norm
+
     print("Computing UMAP 2D projection (n_neighbors=20)...")
     reducer = umap.UMAP(
         n_components=2,
@@ -161,7 +204,7 @@ def main():
         metric="cosine",
         random_state=42,
     )
-    coords = reducer.fit_transform(embeddings_norm)
+    coords = reducer.fit_transform(umap_input)
 
     # Apply StandardScaler independently on X and Y to balance both axes,
     # then scale by the 99th-percentile radius to fill [-0.95, 0.95] cleanly.
@@ -307,6 +350,7 @@ def main():
                 "thumb": f"thumbs/{it['id']}.webp",
                 "previewUrl": f"https://drive.google.com/thumbnail?id={it['id']}&sz=w1600",
                 "driveUrl": f"https://drive.google.com/file/d/{it['id']}/view",
+                "capturedAt": captured_strs[i],
             }
         )
 

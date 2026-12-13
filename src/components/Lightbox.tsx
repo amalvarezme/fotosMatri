@@ -132,6 +132,12 @@ export function Lightbox({
               <span>Ranking auto</span>
               <strong>{photo.pickRank ? `#${photo.pickRank} / 60` : '—'}</strong>
             </div>
+            {photo.capturedAt && (
+              <div className="meta-cell" style={{ gridColumn: '1 / -1' }}>
+                <span>Fecha y hora</span>
+                <strong>{photo.capturedAt.replace('T', ' ')}</strong>
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 'auto' }}>

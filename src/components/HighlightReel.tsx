@@ -46,8 +46,18 @@ export function HighlightReel({ photos, onInspect, onCustomAudioChange }: Highli
   const audioElRef = useRef<HTMLAudioElement | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  // Order photos chronologically by wedding story arc
+  // Order photos chronologically by capture date/time when available, else by wedding story arc
   const slides = useMemo(() => {
+    const hasDates = photos.some((p) => Boolean(p.capturedAt))
+    if (scope === 'all60' && hasDates) {
+      return [...photos].sort((a, b) => {
+        if (a.capturedAt && b.capturedAt) return a.capturedAt.localeCompare(b.capturedAt)
+        if (a.capturedAt) return -1
+        if (b.capturedAt) return 1
+        return b.score - a.score
+      })
+    }
+
     const ordered: PhotoItem[] = []
     for (const cat of STORY_ORDER) {
       const group = photos
@@ -298,11 +308,11 @@ export function HighlightReel({ photos, onInspect, onCustomAudioChange }: Highli
 
           <div className="reel-ctrl-group">
             <div className="segmented" style={{ minWidth: 164, gridTemplateColumns: '1fr 1fr' }}>
-              <button className={scope === 'highlights' ? 'active' : ''} onClick={() => setScope('highlights')}>
-                Resumen (~20)
-              </button>
               <button className={scope === 'all60' ? 'active' : ''} onClick={() => setScope('all60')}>
                 Todas ({photos.length})
+              </button>
+              <button className={scope === 'highlights' ? 'active' : ''} onClick={() => setScope('highlights')}>
+                Resumen (~20)
               </button>
             </div>
             <select

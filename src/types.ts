@@ -16,6 +16,7 @@ export interface PhotoItem {
   thumb: string;
   previewUrl: string;
   driveUrl: string;
+  capturedAt?: string | null;
 }
 
 export interface CountEntry {
