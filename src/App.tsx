@@ -18,7 +18,7 @@ import { PhotoCard } from './components/PhotoCard'
 import { UmapCanvas } from './components/UmapCanvas'
 import type { ColorMode, DatasetPayload, PhotoItem, ViewMode } from './types'
 
-const STORAGE_KEY = 'fotosMatri_selected_v6'
+const STORAGE_KEY = 'fotosMatri_selected_v7'
 const TARGET_COUNT = 60
 
 function formatShortDate(iso?: string | null): string | null {
