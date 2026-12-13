@@ -13,6 +13,7 @@ interface UmapCanvasProps {
   highlightCluster: number | null
   focusPhotoId: string | null
   onClearFocus: () => void
+  onToggleSelect: (id: string) => void
   onSelectPhoto: (photo: PhotoItem) => void
 }
 
@@ -41,6 +42,7 @@ export function UmapCanvas({
   highlightCluster,
   focusPhotoId,
   onClearFocus,
+  onToggleSelect,
   onSelectPhoto,
 }: UmapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -51,6 +53,7 @@ export function UmapCanvas({
   const [size, setSize] = useState({ width: 800, height: 600 })
   const [view, setView] = useState<ViewState>({ scale: 1, tx: 0, ty: 0 })
   const [hovered, setHovered] = useState<{ photo: PhotoItem; mx: number; my: number } | null>(null)
+  const [lastTouched, setLastTouched] = useState<PhotoItem | null>(null)
   const [imgTick, setImgTick] = useState(0)
 
   const dragRef = useRef<{
@@ -123,7 +126,8 @@ export function UmapCanvas({
     const matching = photos.filter((p) => filteredIds.has(p.id))
     let pool: PhotoItem[]
     if (showSelectedOnlyOverlay) {
-      pool = matching.filter((p) => selectedIds.has(p.id))
+      // Keep currently selected photos PLUS the initial 60 visible so deselecting lets users toggle right back
+      pool = matching.filter((p) => selectedIds.has(p.id) || p.selected)
     } else {
       pool = matching
     }
@@ -210,9 +214,9 @@ export function UmapCanvas({
       ctx.fill()
 
       if (isSel && isMatch && inHighlight) {
-        ctx.globalAlpha = 0.9
-        ctx.strokeStyle = '#f4efea'
-        ctx.lineWidth = 1.1
+        ctx.globalAlpha = 0.95
+        ctx.strokeStyle = '#22c55e'
+        ctx.lineWidth = 1.8
         ctx.stroke()
       }
     }
@@ -290,9 +294,34 @@ export function UmapCanvas({
 
       ctx.beginPath()
       ctx.roundRect(x, y, drawW, drawH, r)
-      ctx.lineWidth = isHover ? 2.4 : isSel ? 1.8 : 1
-      ctx.strokeStyle = isHover ? '#f4efea' : isSel ? '#d9a76a' : 'rgba(244, 239, 234, 0.35)'
+      ctx.lineWidth = isHover ? 3 : isSel ? 2.6 : 1.2
+      ctx.strokeStyle = isHover ? (isSel ? '#4ade80' : '#f4efea') : isSel ? '#22c55e' : 'rgba(244, 239, 234, 0.35)'
       ctx.stroke()
+
+      if (isSel) {
+        const badgeR = Math.max(5.5, Math.min(8, drawW * 0.14))
+        const bx = x + drawW - badgeR * 0.35
+        const by = y + badgeR * 0.35
+        ctx.save()
+        ctx.beginPath()
+        ctx.arc(bx, by, badgeR, 0, Math.PI * 2)
+        ctx.fillStyle = '#22c55e'
+        ctx.fill()
+        ctx.lineWidth = 1.2
+        ctx.strokeStyle = '#0e0d0c'
+        ctx.stroke()
+        // Checkmark stroke
+        ctx.beginPath()
+        ctx.moveTo(bx - badgeR * 0.42, by + badgeR * 0.02)
+        ctx.lineTo(bx - badgeR * 0.1, by + badgeR * 0.34)
+        ctx.lineTo(bx + badgeR * 0.44, by - badgeR * 0.32)
+        ctx.strokeStyle = '#062611'
+        ctx.lineWidth = 1.6
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        ctx.stroke()
+        ctx.restore()
+      }
     }
   }, [photos, filteredIds, selectedIds, colorMode, overlayPhotos, highlightCluster, hovered, size, view, baseScale, worldToScreen, imgTick])
 
@@ -531,7 +560,10 @@ export function UmapCanvas({
       }
 
       const hit = findHit(mx, my)
-      if (hit) onSelectPhoto(hit)
+      if (hit) {
+        onToggleSelect(hit.id)
+        setLastTouched(hit)
+      }
     }
   }
 
@@ -587,8 +619,26 @@ export function UmapCanvas({
         </span>
       </div>
 
-      <div className="umap-hint desktop-hint">Rueda para zoom · Arrastra para mover · Clic para inspeccionar</div>
-      <div className="umap-hint mobile-hint">Pellizca para zoom · Arrastra · Toca una foto</div>
+      <div className="umap-hint desktop-hint">Clic en foto para seleccionar/deseleccionar · Rueda para zoom · Arrastra para mover</div>
+      <div className="umap-hint mobile-hint">Toca para elegir · Pellizca para zoom · Arrastra para mover</div>
+
+      {lastTouched && (
+        <div className="umap-last-toast" onPointerDown={(e) => e.stopPropagation()}>
+          <img src={lastTouched.thumb} alt={lastTouched.name} />
+          <div className="umap-last-info">
+            <span className="umap-last-name">{lastTouched.name}</span>
+            <span className={selectedIds.has(lastTouched.id) ? 'umap-last-state is-selected' : 'umap-last-state'}>
+              {selectedIds.has(lastTouched.id) ? '✓ Seleccionada' : 'Deseleccionada'}
+            </span>
+          </div>
+          <button className="btn" style={{ padding: '5px 9px', fontSize: '0.72rem' }} onClick={() => onSelectPhoto(lastTouched)}>
+            Ver
+          </button>
+          <button className="icon-btn" style={{ width: 26, height: 26, padding: 0 }} onClick={() => setLastTouched(null)} title="Cerrar">
+            ×
+          </button>
+        </div>
+      )}
 
       <div className="umap-controls umap-zoom-bar" onPointerDown={(e) => e.stopPropagation()}>
         <button className="icon-btn" title="Alejar" onClick={() => zoomBy(1 / 1.35)}>
@@ -626,7 +676,7 @@ export function UmapCanvas({
             <span>{hovered.photo.faces > 0 ? 'Personas / retrato' : 'Escena / detalle'}</span>
           </div>
           {selectedIds.has(hovered.photo.id) && (
-            <div className="pill-gold">★ Seleccionada</div>
+            <div className="pill-green">✓ Seleccionada (clic para quitar)</div>
           )}
         </div>
       )}

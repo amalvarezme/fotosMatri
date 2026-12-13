@@ -294,13 +294,17 @@ export default function App() {
           </div>
           <div className="stats-card">
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>Curaduría</span>
+              <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>Seleccionadas</span>
               <span style={{ fontSize: '0.92rem', fontWeight: 600 }}>
-                <span style={{ color: 'var(--gold)' }}>{selectedIds.size}</span> / {TARGET_COUNT}
+                <span style={{ color: '#22c55e' }}>{selectedIds.size}</span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
+                  {' '}
+                  / base {TARGET_COUNT}
+                </span>
               </span>
             </div>
             <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${pct}%` }} />
+              <div className="progress-fill" style={{ width: `${pct}%`, background: '#22c55e' }} />
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
               <button className="btn" style={{ flex: 1, fontSize: '0.72rem', padding: '5px 8px' }} onClick={() => exportSelection('json')}>
@@ -478,6 +482,7 @@ export default function App() {
             highlightCluster={highlightCluster}
             focusPhotoId={focusPhotoId}
             onClearFocus={() => setFocusPhotoId(null)}
+            onToggleSelect={toggleSelect}
             onSelectPhoto={setLightboxPhoto}
           />
         )}
