@@ -24,7 +24,7 @@ interface ViewState {
 }
 
 const MIN_SCALE = 0.5
-const MAX_SCALE = 14
+const MAX_SCALE = 17
 
 function getPhotoColor(p: PhotoItem, mode: ColorMode): string {
   if (mode === 'series') return getSeriesColor(p.series)
@@ -148,8 +148,8 @@ export function UmapCanvas({
 
     if (!showSelectedOnlyOverlay) {
       const visible = matching.filter(isInViewport)
-      const zoomBonus = zoomedIn ? Math.floor((view.scale - 1.15) * 95) : 0
-      const limit = Math.min(visible.length, Math.max(overlayCount, 60) + zoomBonus, 280)
+      const zoomBonus = zoomedIn ? Math.floor((view.scale - 1.15) * 110) : 0
+      const limit = Math.min(visible.length, Math.max(overlayCount, 60) + zoomBonus, 400)
       return sortByRelevance(visible).slice(0, limit)
     }
 
@@ -162,8 +162,8 @@ export function UmapCanvas({
     const visibleOthers = matching.filter((p) => !selectedIds.has(p.id) && !p.selected && isInViewport(p))
     const extraCount = Math.min(
       visibleOthers.length,
-      Math.floor(Math.pow(view.scale - 1.15, 1.35) * 65),
-      220,
+      Math.floor(Math.pow(view.scale - 1.15, 1.35) * 75),
+      350,
     )
     const pickedOthers = sortByRelevance(visibleOthers).slice(0, extraCount)
     return [...sortByRelevance(visibleSelected), ...pickedOthers]
