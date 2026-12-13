@@ -56,9 +56,9 @@ export default function App() {
   const [allLimit, setAllLimit] = useState(80)
   const [customAudioActive, setCustomAudioActive] = useState(false)
 
-  // Load dataset
+  // Load dataset (revalidate so updated UMAP coordinates appear immediately)
   useEffect(() => {
-    fetch('./data/photos.json')
+    fetch(`./data/photos.json?v=${Date.now()}`, { cache: 'no-cache' })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return res.json() as Promise<DatasetPayload>
