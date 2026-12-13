@@ -249,8 +249,8 @@ export function UmapCanvas({
     ctx.globalAlpha = 1
 
     // 2. Draw thumbnail overlays (back-to-front so selected photos sit on top)
-    // Half-size thumbnails with non-overlapping spacing so many more photos fit cleanly.
-    const thumbBase = Math.max(15, Math.min(36, 13 + view.scale * 3.6))
+    // Non-overlapping spacing so photos remain clearly legible at every zoom level.
+    const thumbBase = Math.max(20, Math.min(47, 17 + view.scale * 4.7))
     const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
     const toDraw: Array<{ p: PhotoItem; sx: number; sy: number; w: number; h: number; isSel: boolean }> = []
 
