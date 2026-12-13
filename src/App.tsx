@@ -20,8 +20,27 @@ import { MusicPlayer } from './components/MusicPlayer'
 import { UmapCanvas } from './components/UmapCanvas'
 import type { ColorMode, DatasetPayload, PhotoItem, ViewMode } from './types'
 
-const STORAGE_KEY = 'fotosMatri_selected_v3'
+const STORAGE_KEY = 'fotosMatri_selected_v4'
 const TARGET_COUNT = 60
+
+function formatShortDate(iso?: string | null): string | null {
+  if (!iso) return null
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
+  if (!m) return null
+  return `${m[3]}/${m[2]} ${m[4]}:${m[5]}`
+}
+
+function compareByDateAsc(a: PhotoItem, b: PhotoItem): number {
+  if (a.capturedAt && b.capturedAt) {
+    const cmp = a.capturedAt.localeCompare(b.capturedAt)
+    if (cmp !== 0) return cmp
+  } else if (a.capturedAt) {
+    return -1
+  } else if (b.capturedAt) {
+    return 1
+  }
+  return a.name.localeCompare(b.name)
+}
 
 function downloadFile(content: string, filename: string, mime: string) {
   const blob = new Blob([content], { type: mime })
@@ -139,15 +158,17 @@ export default function App() {
   const filteredPhotos = useMemo(() => {
     if (!data) return []
     const q = search.trim().toLowerCase()
-    return data.photos.filter((p) => {
-      if (activeCategories.size > 0 && !activeCategories.has(p.category)) return false
-      if (activeSeries.size > 0 && !activeSeries.has(p.series)) return false
-      if (onlySelectedFilter && !selectedIds.has(p.id)) return false
-      if (q && !p.name.toLowerCase().includes(q) && !p.category.toLowerCase().includes(q) && !p.series.toLowerCase().includes(q)) {
-        return false
-      }
-      return true
-    })
+    return data.photos
+      .filter((p) => {
+        if (activeCategories.size > 0 && !activeCategories.has(p.category)) return false
+        if (activeSeries.size > 0 && !activeSeries.has(p.series)) return false
+        if (onlySelectedFilter && !selectedIds.has(p.id)) return false
+        if (q && !p.name.toLowerCase().includes(q) && !p.category.toLowerCase().includes(q) && !p.series.toLowerCase().includes(q)) {
+          return false
+        }
+        return true
+      })
+      .sort(compareByDateAsc)
   }, [data, search, activeCategories, activeSeries, onlySelectedFilter, selectedIds])
 
   const filteredIds = useMemo(() => new Set(filteredPhotos.map((p) => p.id)), [filteredPhotos])
@@ -156,7 +177,7 @@ export default function App() {
     if (!data) return []
     return data.photos
       .filter((p) => selectedIds.has(p.id))
-      .sort((a, b) => (a.pickRank ?? 999) - (b.pickRank ?? 999) || b.score - a.score)
+      .sort(compareByDateAsc)
   }, [data, selectedIds])
 
   const selectedPhotos = useMemo(() => {
@@ -550,7 +571,7 @@ export default function App() {
                       <div className="photo-card-name">{p.name}</div>
                       <div className="photo-card-meta">
                         <span>{p.category}</span>
-                        <span>{Math.round(p.score * 100)} pts</span>
+                        <span>{formatShortDate(p.capturedAt) ?? `${Math.round(p.score * 100)} pts`}</span>
                       </div>
                     </div>
                   </div>
@@ -569,7 +590,7 @@ export default function App() {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.78rem', color: 'var(--muted)' }}>
                 <Sparkles size={14} color="#d9a76a" />
-                Ordenadas por serie y nombre
+                Ordenadas por fecha y hora
               </div>
             </div>
 
@@ -600,7 +621,7 @@ export default function App() {
                       <div className="photo-card-name">{p.name}</div>
                       <div className="photo-card-meta">
                         <span>{p.category}</span>
-                        <span>{p.series}</span>
+                        <span>{formatShortDate(p.capturedAt) ?? p.series}</span>
                       </div>
                     </div>
                   </div>
