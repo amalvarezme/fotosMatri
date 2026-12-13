@@ -37,7 +37,7 @@ export default function App() {
   const [data, setData] = useState<DatasetPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const [viewMode, setViewMode] = useState<ViewMode>('umap')
+  const [viewMode, setViewMode] = useState<ViewMode>('reel')
   const [colorMode, setColorMode] = useState<ColorMode>('category')
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -251,13 +251,13 @@ export default function App() {
         </div>
 
         <nav className="tabs">
-          <button className={`tab-btn ${viewMode === 'umap' ? 'active' : ''}`} onClick={() => setViewMode('umap')}>
-            <MapIcon size={14} />
-            Mapa
-          </button>
           <button className={`tab-btn ${viewMode === 'reel' ? 'active' : ''}`} onClick={() => setViewMode('reel')}>
             <Film size={14} />
             Resumen
+          </button>
+          <button className={`tab-btn ${viewMode === 'umap' ? 'active' : ''}`} onClick={() => setViewMode('umap')}>
+            <MapIcon size={14} />
+            Mapa
           </button>
           <button className={`tab-btn ${viewMode === 'selected' ? 'active' : ''}`} onClick={() => setViewMode('selected')}>
             <Star size={14} />
