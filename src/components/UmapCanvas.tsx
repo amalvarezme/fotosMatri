@@ -121,28 +121,53 @@ export function UmapCanvas({
     onClearFocus()
   }, [focusPhotoId, photos, baseScale, view.scale, onClearFocus])
 
-  // Decide which photos get thumbnail overlays at current state
+  // Decide which photos get thumbnail overlays at current zoom & viewport.
+  // Zoomed out: keep the overview clean (60 selected + initial 60).
+  // Zoomed in (> 1.25x): progressively reveal ALL photos inside the visible zone!
   const overlayPhotos = useMemo(() => {
     const matching = photos.filter((p) => filteredIds.has(p.id))
-    let pool: PhotoItem[]
-    if (showSelectedOnlyOverlay) {
-      // Keep currently selected photos PLUS the initial 60 visible so deselecting lets users toggle right back
-      pool = matching.filter((p) => selectedIds.has(p.id) || p.selected)
-    } else {
-      pool = matching
+    const margin = 100
+    const isInViewport = (p: PhotoItem) => {
+      const { sx, sy } = worldToScreen(p.x, p.y, view)
+      return sx >= -margin && sx <= size.width + margin && sy >= -margin && sy <= size.height + margin
     }
-    const sorted = [...pool].sort((a, b) => {
-      const aSel = selectedIds.has(a.id) ? 1 : 0
-      const bSel = selectedIds.has(b.id) ? 1 : 0
-      if (aSel !== bSel) return bSel - aSel
-      return b.score - a.score
-    })
 
-    // Dynamically allow more thumbnails as user zooms in
-    const zoomBonus = view.scale > 2.2 ? Math.floor((view.scale - 2.2) * 35) : 0
-    const limit = showSelectedOnlyOverlay ? sorted.length : Math.min(sorted.length, overlayCount + zoomBonus)
-    return sorted.slice(0, limit)
-  }, [photos, filteredIds, selectedIds, overlayCount, showSelectedOnlyOverlay, view.scale])
+    const baseSelected = matching.filter((p) => selectedIds.has(p.id) || p.selected)
+    const zoomedIn = view.scale > 1.25
+
+    const sortByRelevance = (list: PhotoItem[]) =>
+      [...list].sort((a, b) => {
+        const aSel = selectedIds.has(a.id) ? 1 : 0
+        const bSel = selectedIds.has(b.id) ? 1 : 0
+        if (aSel !== bSel) return bSel - aSel
+        const aDef = a.selected ? 1 : 0
+        const bDef = b.selected ? 1 : 0
+        if (aDef !== bDef) return bDef - aDef
+        return b.score - a.score
+      })
+
+    if (!showSelectedOnlyOverlay) {
+      const visible = matching.filter(isInViewport)
+      const zoomBonus = zoomedIn ? Math.floor((view.scale - 1.15) * 95) : 0
+      const limit = Math.min(visible.length, Math.max(overlayCount, 60) + zoomBonus, 280)
+      return sortByRelevance(visible).slice(0, limit)
+    }
+
+    if (!zoomedIn) {
+      return sortByRelevance(baseSelected)
+    }
+
+    // Zoomed in: always keep visible selected photos + progressively add nearby non-selected photos in view
+    const visibleSelected = baseSelected.filter(isInViewport)
+    const visibleOthers = matching.filter((p) => !selectedIds.has(p.id) && !p.selected && isInViewport(p))
+    const extraCount = Math.min(
+      visibleOthers.length,
+      Math.floor(Math.pow(view.scale - 1.15, 1.35) * 65),
+      220,
+    )
+    const pickedOthers = sortByRelevance(visibleOthers).slice(0, extraCount)
+    return [...sortByRelevance(visibleSelected), ...pickedOthers]
+  }, [photos, filteredIds, selectedIds, overlayCount, showSelectedOnlyOverlay, view, size.width, size.height, worldToScreen])
 
   // Lazy load thumbnail images for overlaid photos
   useEffect(() => {
@@ -229,8 +254,9 @@ export function UmapCanvas({
     const toDraw: Array<{ p: PhotoItem; sx: number; sy: number; w: number; h: number; isSel: boolean }> = []
 
     const cache = imgCacheRef.current
-    // Greedy collision avoidance when zoomed out so labels/photos stay clean & legible
-    const allowOverlap = view.scale >= 3.2
+    // Greedy collision avoidance when zoomed out; progressively relax spacing on zoom so more photos appear
+    const allowOverlap = view.scale >= 2.8
+    const pad = view.scale >= 2.0 ? -4 : view.scale >= 1.35 ? 1 : 4
     for (const p of overlayPhotos) {
       const inHighlight = highlightCluster === null || p.fineCluster === highlightCluster
       if (!inHighlight) continue
@@ -242,11 +268,10 @@ export function UmapCanvas({
 
       const isSel = selectedIds.has(p.id)
       const aspect = Math.max(0.68, Math.min(1.5, p.aspect || 1.33))
-      const base = isSel ? thumbBase * 1.12 : thumbBase * 0.88
+      const base = isSel ? thumbBase * 1.08 : thumbBase * 0.84
       const w = aspect >= 1 ? base * aspect * 0.82 : base * 0.82
       const h = aspect >= 1 ? base * 0.82 : (base / aspect) * 0.82
 
-      const pad = allowOverlap ? -10 : 4
       const box = { x1: sx - w / 2 - pad, y1: sy - h / 2 - pad, x2: sx + w / 2 + pad, y2: sy + h / 2 + pad }
       if (!allowOverlap) {
         const collides = placedBoxes.some(

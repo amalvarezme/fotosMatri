@@ -350,7 +350,7 @@ export default function App() {
               <div>
                 <p className="section-label">Fotos superpuestas en el mapa</p>
                 <label className="toggle-row" style={{ marginBottom: 8 }}>
-                  <span>Mostrar solo las elegidas</span>
+                  <span>Solo elegidas al alejar (auto al hacer zoom)</span>
                   <input
                     type="checkbox"
                     checked={showSelectedOnlyOverlay}
