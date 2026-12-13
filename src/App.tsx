@@ -20,7 +20,7 @@ import { MusicPlayer } from './components/MusicPlayer'
 import { UmapCanvas } from './components/UmapCanvas'
 import type { ColorMode, DatasetPayload, PhotoItem, ViewMode } from './types'
 
-const STORAGE_KEY = 'fotosMatri_selected_v1'
+const STORAGE_KEY = 'fotosMatri_selected_v2'
 const TARGET_COUNT = 60
 
 function downloadFile(content: string, filename: string, mime: string) {
@@ -152,12 +152,16 @@ export default function App() {
 
   const filteredIds = useMemo(() => new Set(filteredPhotos.map((p) => p.id)), [filteredPhotos])
 
-  const selectedPhotos = useMemo(() => {
+  const allSelectedPhotos = useMemo(() => {
     if (!data) return []
-    return filteredPhotos
+    return data.photos
       .filter((p) => selectedIds.has(p.id))
       .sort((a, b) => (a.pickRank ?? 999) - (b.pickRank ?? 999) || b.score - a.score)
-  }, [data, filteredPhotos, selectedIds])
+  }, [data, selectedIds])
+
+  const selectedPhotos = useMemo(() => {
+    return allSelectedPhotos.filter((p) => filteredIds.has(p.id))
+  }, [allSelectedPhotos, filteredIds])
 
   const clearFilters = () => {
     setSearch('')
@@ -491,7 +495,7 @@ export default function App() {
 
         {viewMode === 'reel' && (
           <HighlightReel
-            photos={selectedPhotos.length > 0 ? selectedPhotos : data.photos.filter((p) => p.selected)}
+            photos={allSelectedPhotos}
             onInspect={setLightboxPhoto}
             onCustomAudioChange={setCustomAudioActive}
           />

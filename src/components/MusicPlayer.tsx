@@ -203,8 +203,8 @@ export function MusicPlayer({ externalPause = false }: MusicPlayerProps) {
   }
 
   return (
-    <>
-      {/* Official YouTube player kept off-screen/tiny so streaming & looping are authorized by YouTube */}
+    <footer className="music-footer">
+      {/* Official YouTube player kept tiny & off-flow so streaming & looping are authorized by YouTube */}
       <div className="yt-hidden-host" aria-hidden="true">
         <div ref={containerRef} />
       </div>
@@ -233,6 +233,6 @@ export function MusicPlayer({ externalPause = false }: MusicPlayerProps) {
           <ExternalLink size={13} />
         </a>
       </div>
-    </>
+    </footer>
   )
 }

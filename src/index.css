@@ -1226,7 +1226,19 @@ input[type='range'] {
   display: block;
 }
 
-/* Official YouTube soundtrack dock */
+/* Official YouTube soundtrack footer bar (in-flow, never overlaps any element) */
+.music-footer {
+  flex-shrink: 0;
+  width: 100%;
+  background: rgba(14, 13, 12, 0.96);
+  border-top: 1px solid var(--border);
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+}
+
 .yt-hidden-host {
   position: fixed;
   width: 1px;
@@ -1239,20 +1251,15 @@ input[type='range'] {
 }
 
 .music-dock {
-  position: fixed;
-  left: 14px;
-  bottom: 56px;
-  z-index: 60;
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: min(330px, calc(100vw - 24px));
-  background: rgba(20, 18, 16, 0.9);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border-strong);
+  width: 100%;
+  max-width: 680px;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 5px 8px 5px 11px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  padding: 5px 8px 5px 12px;
 }
 
 .music-dock.music-pulse {
@@ -1370,14 +1377,19 @@ input[type='range'] {
     width: auto;
     min-width: 60px;
   }
+  .music-footer {
+    padding: 5px 10px;
+  }
   .music-dock {
-    left: 10px;
-    right: 10px;
-    bottom: 58px;
     max-width: none;
   }
   .mobile-hint {
-    display: none;
+    display: block;
+    left: 10px;
+    bottom: 58px;
+    font-size: 0.64rem;
+    padding: 4px 10px;
+    max-width: calc(100% - 20px);
   }
   .umap-floating-badge {
     top: 10px;

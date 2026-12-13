@@ -181,34 +181,99 @@ def main():
         f"y=[{coords_norm[:,1].min():.3f}, {coords_norm[:,1].max():.3f}]"
     )
 
-    # 4. 60 diverse representative picks via K-Means (k=60) + centrality/quality/faces
+    # 4. 60 diverse representative picks prioritizing:
+    # Retrato novios, Familia y grupos, Preparativos, Ceremonia, Fiesta y baile
     n_picks = min(60, len(valid_items))
-    print(f"Selecting {n_picks} representative photos...")
+    print(f"Selecting {n_picks} representative photos (prioritizing key wedding moments)...")
     km60 = KMeans(n_clusters=n_picks, n_init=20, random_state=42)
     fine_labels = km60.fit_predict(embeddings_norm)
     centers60 = normalize(km60.cluster_centers_)
 
-    selected_idx = set()
-    pick_rank_map = {}
-    scored_picks = []
+    PRIORITY_WEIGHT = {
+        "Retrato novios": 1.0,
+        "Ceremonia": 1.0,
+        "Familia y grupos": 1.0,
+        "Fiesta y baile": 0.95,
+        "Preparativos": 0.9,
+        "Recepción y brindis": 0.45,
+        "Detalles y decoración": 0.35,
+    }
+    CATEGORY_QUOTAS = {
+        "Retrato novios": 15,
+        "Ceremonia": 13,
+        "Familia y grupos": 10,
+        "Fiesta y baile": 10,
+        "Preparativos": 9,
+        "Recepción y brindis": 2,
+        "Detalles y decoración": 1,
+    }
 
+    # First, pick best representative per fine cluster (visual diversity)
+    cluster_best = {}
     for c in range(n_picks):
         idxs = np.where(fine_labels == c)[0]
         if len(idxs) == 0:
             continue
         cent_sim = embeddings_norm[idxs] @ centers60[c]
-        # Normalize centrality within cluster
         cs_min, cs_max = cent_sim.min(), cent_sim.max()
         cent_n = (cent_sim - cs_min) / (cs_max - cs_min + 1e-8)
-        combined = 0.42 * cent_n + 0.40 * quality[idxs] + 0.18 * face_bonus[idxs]
+        cat_w = np.array([PRIORITY_WEIGHT.get(categories[i], 0.5) for i in idxs], dtype=np.float32)
+        combined = 0.36 * cent_n + 0.36 * quality[idxs] + 0.14 * face_bonus[idxs] + 0.14 * cat_w
         best_local = int(np.argmax(combined))
         best_idx = int(idxs[best_local])
-        scored_picks.append((float(combined[best_local] + 0.25 * quality[best_idx]), best_idx))
+        cluster_best[c] = (float(combined[best_local]), best_idx)
 
-    scored_picks.sort(reverse=True)
-    for rank, (_, idx) in enumerate(scored_picks, 1):
-        selected_idx.add(idx)
-        pick_rank_map[idx] = rank
+    selected_idx = set()
+    chosen_list = []
+
+    # Fill priority quotas using diverse cluster representatives first, then highest-quality remaining photos
+    for cat, quota in CATEGORY_QUOTAS.items():
+        if quota <= 0:
+            continue
+        # Cluster reps of this category
+        rep_candidates = sorted(
+            [(sc, idx) for sc, idx in cluster_best.values() if categories[idx] == cat and idx not in selected_idx],
+            reverse=True,
+        )
+        picked_for_cat = 0
+        for sc, idx in rep_candidates:
+            if picked_for_cat >= quota or len(selected_idx) >= n_picks:
+                break
+            selected_idx.add(idx)
+            chosen_list.append((sc + 0.25 * float(quality[idx]), idx))
+            picked_for_cat += 1
+
+        # If category needs more picks to reach its quota, take best remaining photos in that category
+        if picked_for_cat < quota and len(selected_idx) < n_picks:
+            extra_candidates = sorted(
+                [(float(quality[i] + 0.2 * face_bonus[i]), i) for i in range(len(valid_items)) if categories[i] == cat and i not in selected_idx],
+                reverse=True,
+            )
+            for sc, idx in extra_candidates:
+                if picked_for_cat >= quota or len(selected_idx) >= n_picks:
+                    break
+                selected_idx.add(idx)
+                chosen_list.append((sc, idx))
+                picked_for_cat += 1
+
+    # Top up to n_picks if still short
+    if len(selected_idx) < n_picks:
+        rest = sorted(
+            [(float(quality[i] + 0.15 * PRIORITY_WEIGHT.get(categories[i], 0.5)), i) for i in range(len(valid_items)) if i not in selected_idx],
+            reverse=True,
+        )
+        for sc, idx in rest:
+            if len(selected_idx) >= n_picks:
+                break
+            selected_idx.add(idx)
+            chosen_list.append((sc, idx))
+
+    chosen_list.sort(reverse=True)
+    pick_rank_map = {idx: rank for rank, (_, idx) in enumerate(chosen_list, 1)}
+    picked_cat_summary = {}
+    for idx in selected_idx:
+        picked_cat_summary[categories[idx]] = picked_cat_summary.get(categories[idx], 0) + 1
+    print("Initial 60 picks breakdown:", picked_cat_summary)
 
     # Broad clusters (k=8) for optional color mode
     km_broad = KMeans(n_clusters=8, n_init=15, random_state=42)

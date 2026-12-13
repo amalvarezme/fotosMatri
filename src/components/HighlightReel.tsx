@@ -31,7 +31,7 @@ const STORY_ORDER = [
 ]
 
 export function HighlightReel({ photos, onInspect, onCustomAudioChange }: HighlightReelProps) {
-  const [scope, setScope] = useState<'highlights' | 'all60'>('highlights')
+  const [scope, setScope] = useState<'highlights' | 'all60'>('all60')
   const [durationMs, setDurationMs] = useState(3500)
   const [playing, setPlaying] = useState(true)
   const [index, setIndex] = useState(0)
@@ -52,7 +52,7 @@ export function HighlightReel({ photos, onInspect, onCustomAudioChange }: Highli
     for (const cat of STORY_ORDER) {
       const group = photos
         .filter((p) => p.category === cat)
-        .sort((a, b) => (a.pickRank ?? 999) - (b.pickRank ?? 999) || b.score - a.score)
+        .sort((a, b) => b.score - a.score)
       ordered.push(...(scope === 'highlights' ? group.slice(0, 3) : group))
     }
     // Append any remaining categories not in STORY_ORDER
@@ -73,7 +73,7 @@ export function HighlightReel({ photos, onInspect, onCustomAudioChange }: Highli
   }
 
   useEffect(() => {
-    setIndex(0)
+    setIndex((cur) => (slides.length === 0 ? 0 : Math.min(cur, slides.length - 1)))
     setPrevIndex(null)
   }, [scope, slides.length])
 
