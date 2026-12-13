@@ -127,7 +127,11 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
             <p>Secuencia automática ordenada por momento de la boda (Preparativos → Ceremonia → Retratos → Fiesta).</p>
           </div>
           <div className="reel-header-actions">
-            <a className="btn btn-gold" href="./resumen_boda.gif" download="resumen_boda_angie_y_andres.gif">
+            <a className="btn btn-gold" href="./resumen_boda.mp4" download="resumen_boda_angie_y_andres.mp4">
+              <Download size={14} />
+              Descargar video
+            </a>
+            <a className="btn" href="./resumen_boda.gif" download="resumen_boda_angie_y_andres.gif">
               <Download size={14} />
               Descargar GIF
             </a>
