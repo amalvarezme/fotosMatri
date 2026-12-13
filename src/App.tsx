@@ -16,6 +16,7 @@ import {
 import { getCategoryColor, getClusterColor, getSeriesColor } from './colors'
 import { HighlightReel } from './components/HighlightReel'
 import { Lightbox } from './components/Lightbox'
+import { MusicPlayer } from './components/MusicPlayer'
 import { UmapCanvas } from './components/UmapCanvas'
 import type { ColorMode, DatasetPayload, PhotoItem, ViewMode } from './types'
 
@@ -53,6 +54,7 @@ export default function App() {
 
   const [lightboxPhoto, setLightboxPhoto] = useState<PhotoItem | null>(null)
   const [allLimit, setAllLimit] = useState(80)
+  const [customAudioActive, setCustomAudioActive] = useState(false)
 
   // Load dataset
   useEffect(() => {
@@ -491,6 +493,7 @@ export default function App() {
           <HighlightReel
             photos={selectedPhotos.length > 0 ? selectedPhotos : data.photos.filter((p) => p.selected)}
             onInspect={setLightboxPhoto}
+            onCustomAudioChange={setCustomAudioActive}
           />
         )}
 
@@ -627,6 +630,7 @@ export default function App() {
           }}
         />
       )}
+      <MusicPlayer externalPause={customAudioActive} />
     </div>
   )
 }

@@ -17,6 +17,7 @@ import type { PhotoItem } from '../types'
 interface HighlightReelProps {
   photos: PhotoItem[]
   onInspect: (photo: PhotoItem) => void
+  onCustomAudioChange?: (active: boolean) => void
 }
 
 const STORY_ORDER = [
@@ -29,7 +30,7 @@ const STORY_ORDER = [
   'Fiesta y baile',
 ]
 
-export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
+export function HighlightReel({ photos, onInspect, onCustomAudioChange }: HighlightReelProps) {
   const [scope, setScope] = useState<'highlights' | 'all60'>('highlights')
   const [durationMs, setDurationMs] = useState(3500)
   const [playing, setPlaying] = useState(true)
@@ -146,12 +147,15 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
     setCustomAudioName(file.name)
     setMusicEnabled(true)
     setPlaying(true)
+    onCustomAudioChange?.(true)
   }
 
   const clearCustomAudio = () => {
     if (customAudioUrl) URL.revokeObjectURL(customAudioUrl)
     setCustomAudioUrl(null)
     setCustomAudioName(null)
+    setMusicEnabled(false)
+    onCustomAudioChange?.(false)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
@@ -324,9 +328,8 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
               <>Reproduciendo audio local: <strong>{customAudioName}</strong></>
             ) : (
               <>
-                Audio integrado: balada acústica instrumental original en Mi menor (libre de copyright). Si deseas
-                escuchar tu propia versión instrumental de <em>Nothing Else Matters</em>, pulsa <strong>Cargar tu MP3</strong> (se
-                reproduce solo en tu navegador, sin subirse a GitHub).
+                Audio principal en bucle: <strong>Apocalyptica — Nothing Else Matters</strong> (reproductor oficial de YouTube en la barra inferior).
+                También puedes activar la balada acústica alternativa (<strong>Música ON</strong>) o subir tu propio archivo con <strong>Cargar tu MP3</strong>.
               </>
             )}
           </span>
