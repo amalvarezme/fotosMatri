@@ -432,39 +432,38 @@ input[type='range'] {
 
 .umap-group-bar {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 12px 7px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.umap-group-bar::-webkit-scrollbar {
-  display: none;
 }
 
 .umap-color-segmented {
-  flex-shrink: 0;
-  min-width: 196px;
+  align-self: flex-start;
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(84px, auto));
 }
 
 .umap-color-segmented button {
-  padding: 4px 10px;
-  font-size: 0.7rem;
+  padding: 4px 12px;
+  font-size: 0.72rem;
   white-space: nowrap;
 }
 
 .umap-group-chips {
   display: flex;
+  flex-direction: row;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 6px;
+  width: 100%;
   min-width: 0;
-  flex: 1;
   overflow-x: auto;
   scrollbar-width: none;
+  padding-bottom: 1px;
 }
 
 .umap-group-chips::-webkit-scrollbar {

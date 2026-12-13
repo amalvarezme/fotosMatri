@@ -6,8 +6,6 @@ import {
   Grid,
   Map as MapIcon,
   Menu,
-  RotateCcw,
-  Search,
   Sparkles,
   Star,
   X,
@@ -61,7 +59,6 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [search, setSearch] = useState('')
   const [activeCategories, setActiveCategories] = useState<Set<string>>(new Set())
   const [activeSeries, setActiveSeries] = useState<Set<string>>(new Set())
   const [onlySelectedFilter, setOnlySelectedFilter] = useState(false)
@@ -157,18 +154,14 @@ export default function App() {
   // Decouple sorting/filtering from selectedIds so toggling a star in "Todas" never re-sorts all 865 photos
   const baseFilteredPhotos = useMemo(() => {
     if (!data) return []
-    const q = search.trim().toLowerCase()
     return data.photos
       .filter((p) => {
         if (activeCategories.size > 0 && !activeCategories.has(p.category)) return false
         if (activeSeries.size > 0 && !activeSeries.has(p.series)) return false
-        if (q && !p.name.toLowerCase().includes(q) && !p.category.toLowerCase().includes(q) && !p.series.toLowerCase().includes(q)) {
-          return false
-        }
         return true
       })
       .sort(compareByDateAsc)
-  }, [data, search, activeCategories, activeSeries])
+  }, [data, activeCategories, activeSeries])
 
   const filteredPhotos = useMemo(() => {
     if (!onlySelectedFilter) return baseFilteredPhotos
@@ -189,7 +182,6 @@ export default function App() {
   }, [allSelectedPhotos, filteredIds])
 
   const clearFilters = () => {
-    setSearch('')
     setActiveCategories(new Set())
     setActiveSeries(new Set())
     setOnlySelectedFilter(false)
@@ -248,11 +240,6 @@ export default function App() {
     count: data.photos.filter((p) => p.cluster === idx).length,
   }))
 
-  const activeFilterCount =
-    activeCategories.size + activeSeries.size + (onlySelectedFilter ? 1 : 0) + (search.trim() ? 1 : 0) + (highlightCluster !== null ? 1 : 0)
-
-  const pct = Math.min(100, Math.round((selectedIds.size / TARGET_COUNT) * 100))
-
   return (
     <div className="app">
       <header className="topbar">
@@ -260,12 +247,11 @@ export default function App() {
           <button
             className={`btn ${sidebarOpen ? 'btn-active' : ''}`}
             onClick={() => setSidebarOpen((v) => !v)}
-            title="Mostrar/ocultar menú y filtros"
+            title="Mostrar/ocultar menú"
             aria-expanded={sidebarOpen}
           >
             <Menu size={15} />
             <span className="action-label">Menú</span>
-            {activeFilterCount > 0 && <span className="tab-count">{activeFilterCount}</span>}
           </button>
           <div className="brand">
             <h1>{data.title}</h1>
@@ -318,7 +304,7 @@ export default function App() {
         )}
         <aside className={`sidebar ${sidebarOpen ? '' : 'collapsed'}`}>
           <div className="sidebar-mobile-header">
-            <span>Menú y filtros</span>
+            <span>Menú</span>
             <button className="icon-btn" onClick={() => setSidebarOpen(false)} title="Cerrar menú">
               <X size={16} />
             </button>
@@ -352,153 +338,6 @@ export default function App() {
               })}
             </div>
           </div>
-          <div className="stats-card">
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>Seleccionadas</span>
-              <span style={{ fontSize: '0.92rem', fontWeight: 600 }}>
-                <span style={{ color: '#22c55e' }}>{selectedIds.size}</span>
-                <span style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 400 }}>
-                  {' '}
-                  / base {TARGET_COUNT}
-                </span>
-              </span>
-            </div>
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${pct}%`, background: '#22c55e' }} />
-            </div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button className="btn" style={{ flex: 1, fontSize: '0.72rem', padding: '5px 8px' }} onClick={() => exportSelection('json')}>
-                JSON
-              </button>
-              <button className="btn" style={{ flex: 1, fontSize: '0.72rem', padding: '5px 8px' }} onClick={resetToAutoPicks} title="Volver a las 60 elegidas automáticamente">
-                <RotateCcw size={12} />
-                Auto 60
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p className="section-label">Buscar</p>
-            <div className="search-box">
-              <Search size={14} />
-              <input
-                type="text"
-                placeholder="Nombre, categoría o serie..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {viewMode === 'umap' && (
-            <div>
-              <p className="section-label">Fotos superpuestas en el mapa</p>
-              <label className="toggle-row" style={{ marginBottom: 8 }}>
-                <span>Solo elegidas al alejar (auto al hacer zoom)</span>
-                <input
-                  type="checkbox"
-                  checked={showSelectedOnlyOverlay}
-                  onChange={(e) => setShowSelectedOnlyOverlay(e.target.checked)}
-                />
-              </label>
-              {!showSelectedOnlyOverlay && (
-                <>
-                  <div className="slider-row">
-                    <span>Cantidad visible</span>
-                    <strong>{overlayCount}</strong>
-                  </div>
-                  <input
-                    type="range"
-                    min={15}
-                    max={180}
-                    step={5}
-                    value={overlayCount}
-                    onChange={(e) => setOverlayCount(Number(e.target.value))}
-                  />
-                </>
-              )}
-            </div>
-          )}
-
-          {viewMode !== 'umap' && (
-            <>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <p className="section-label" style={{ margin: 0 }}>Categorías (IA)</p>
-                  {activeCategories.size > 0 && (
-                    <button className="btn-ghost" style={{ fontSize: '0.68rem', cursor: 'pointer' }} onClick={() => setActiveCategories(new Set())}>
-                      Limpiar
-                    </button>
-                  )}
-                </div>
-                <div className="chip-list">
-                  {data.categories.map((cat) => {
-                    const isActive = activeCategories.has(cat.name)
-                    const dimmed = activeCategories.size > 0 && !isActive
-                    return (
-                      <button
-                        key={cat.name}
-                        className={`legend-item ${isActive ? 'active' : ''} ${dimmed ? 'dimmed' : ''}`}
-                        onClick={() => toggleCategory(cat.name)}
-                      >
-                        <span className="legend-left">
-                          <span className="dot" style={{ background: getCategoryColor(cat.name) }} />
-                          <span className="legend-name">{cat.name}</span>
-                        </span>
-                        <span className="legend-count">{cat.count}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <p className="section-label" style={{ margin: 0 }}>Series / Cámaras</p>
-                  {activeSeries.size > 0 && (
-                    <button className="btn-ghost" style={{ fontSize: '0.68rem', cursor: 'pointer' }} onClick={() => setActiveSeries(new Set())}>
-                      Limpiar
-                    </button>
-                  )}
-                </div>
-                <div className="chip-list">
-                  {data.series.map((s) => {
-                    const isActive = activeSeries.has(s.name)
-                    const dimmed = activeSeries.size > 0 && !isActive
-                    return (
-                      <button
-                        key={s.name}
-                        className={`legend-item ${isActive ? 'active' : ''} ${dimmed ? 'dimmed' : ''}`}
-                        onClick={() => toggleSeries(s.name)}
-                      >
-                        <span className="legend-left">
-                          <span className="dot" style={{ background: getSeriesColor(s.name) }} />
-                          <span className="legend-name">{s.name}</span>
-                        </span>
-                        <span className="legend-count">{s.count}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            </>
-          )}
-
-          <label className="toggle-row">
-            <span>Filtrar solo elegidas</span>
-            <input
-              type="checkbox"
-              checked={onlySelectedFilter}
-              onChange={(e) => setOnlySelectedFilter(e.target.checked)}
-            />
-          </label>
-
-          {activeFilterCount > 0 && (
-            <button className="btn" onClick={clearFilters}>
-              <X size={14} />
-              Limpiar filtros ({activeFilterCount})
-            </button>
-          )}
         </aside>
 
         {viewMode === 'umap' && (
