@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,17 +7,12 @@ import {
   Music,
   Pause,
   Play,
-  Upload,
-  Volume2,
-  VolumeX,
 } from 'lucide-react'
-import { BalladSynth } from '../audio/balladSynth'
 import type { PhotoItem } from '../types'
 
 interface HighlightReelProps {
   photos: PhotoItem[]
   onInspect: (photo: PhotoItem) => void
-  onCustomAudioChange?: (active: boolean) => void
 }
 
 const STORY_ORDER = [
@@ -30,21 +25,13 @@ const STORY_ORDER = [
   'Fiesta y baile',
 ]
 
-export function HighlightReel({ photos, onInspect, onCustomAudioChange }: HighlightReelProps) {
+export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
   const [scope, setScope] = useState<'highlights' | 'all60'>('all60')
   const [durationMs, setDurationMs] = useState(3500)
   const [playing, setPlaying] = useState(true)
   const [index, setIndex] = useState(0)
   const [prevIndex, setPrevIndex] = useState<number | null>(null)
   const [fadeId, setFadeId] = useState(0)
-
-  const [musicEnabled, setMusicEnabled] = useState(false)
-  const [customAudioUrl, setCustomAudioUrl] = useState<string | null>(null)
-  const [customAudioName, setCustomAudioName] = useState<string | null>(null)
-
-  const synthRef = useRef<BalladSynth | null>(null)
-  const audioElRef = useRef<HTMLAudioElement | null>(null)
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   // Order photos chronologically by capture date/time when available, else by wedding story arc
   const slides = useMemo(() => {
@@ -114,60 +101,6 @@ export function HighlightReel({ photos, onInspect, onCustomAudioChange }: Highli
     const img = new Image()
     img.src = next.previewUrl
   }, [index, slides])
-
-  // Clean up audio on unmount
-  useEffect(() => {
-    return () => {
-      synthRef.current?.dispose()
-      synthRef.current = null
-      if (customAudioUrl) URL.revokeObjectURL(customAudioUrl)
-    }
-  }, [customAudioUrl])
-
-  // Sync audio playback with playing + musicEnabled state
-  useEffect(() => {
-    const shouldPlayAudio = playing && musicEnabled
-    if (customAudioUrl && audioElRef.current) {
-      synthRef.current?.stop()
-      if (shouldPlayAudio) {
-        audioElRef.current.play().catch(() => {})
-      } else {
-        audioElRef.current.pause()
-      }
-      return
-    }
-
-    if (audioElRef.current) {
-      audioElRef.current.pause()
-    }
-    if (shouldPlayAudio) {
-      if (!synthRef.current) synthRef.current = new BalladSynth()
-      synthRef.current.start()
-    } else {
-      synthRef.current?.stop()
-    }
-  }, [playing, musicEnabled, customAudioUrl])
-
-  const handleUploadAudio = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    if (customAudioUrl) URL.revokeObjectURL(customAudioUrl)
-    const url = URL.createObjectURL(file)
-    setCustomAudioUrl(url)
-    setCustomAudioName(file.name)
-    setMusicEnabled(true)
-    setPlaying(true)
-    onCustomAudioChange?.(true)
-  }
-
-  const clearCustomAudio = () => {
-    if (customAudioUrl) URL.revokeObjectURL(customAudioUrl)
-    setCustomAudioUrl(null)
-    setCustomAudioName(null)
-    setMusicEnabled(false)
-    onCustomAudioChange?.(false)
-    if (fileInputRef.current) fileInputRef.current.value = ''
-  }
 
   const togglePlay = () => setPlaying((v) => !v)
   const goPrev = () => goToIndex(index - 1)
@@ -276,34 +209,6 @@ export function HighlightReel({ photos, onInspect, onCustomAudioChange }: Highli
               {playing ? <Pause size={15} /> : <Play size={15} />}
               {playing ? 'Pausar' : 'Reproducir'}
             </button>
-            <button
-              className={`btn ${musicEnabled ? 'btn-active' : ''}`}
-              onClick={() => setMusicEnabled((v) => !v)}
-              title="Activar/silenciar música de fondo"
-            >
-              {musicEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-              {musicEnabled ? 'Música ON' : 'Música OFF'}
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="audio/*"
-              style={{ display: 'none' }}
-              onChange={handleUploadAudio}
-            />
-            <button
-              className="btn"
-              onClick={() => fileInputRef.current?.click()}
-              title="Cargar tu propio archivo instrumental MP3/WAV localmente"
-            >
-              <Upload size={14} />
-              {customAudioName ? 'Cambiar audio' : 'Cargar tu MP3'}
-            </button>
-            {customAudioName && (
-              <button className="btn btn-ghost" onClick={clearCustomAudio}>
-                Usar balada integrada
-              </button>
-            )}
           </div>
 
           <div className="reel-ctrl-group">
@@ -334,14 +239,7 @@ export function HighlightReel({ photos, onInspect, onCustomAudioChange }: Highli
         <div className="reel-audio-note">
           <Music size={14} color="#d9a76a" />
           <span>
-            {customAudioName ? (
-              <>Reproduciendo audio local: <strong>{customAudioName}</strong></>
-            ) : (
-              <>
-                Audio principal en bucle: <strong>Apocalyptica — Nothing Else Matters</strong> (reproductor oficial de YouTube en la barra inferior).
-                También puedes activar la balada acústica alternativa (<strong>Música ON</strong>) o subir tu propio archivo con <strong>Cargar tu MP3</strong>.
-              </>
-            )}
+            Audio en bucle: <strong>Apocalyptica — Nothing Else Matters</strong> (reproductor oficial de YouTube en la barra inferior).
           </span>
         </div>
 
@@ -358,8 +256,6 @@ export function HighlightReel({ photos, onInspect, onCustomAudioChange }: Highli
             </button>
           ))}
         </div>
-
-        {customAudioUrl && <audio ref={audioElRef} src={customAudioUrl} loop />}
       </div>
     </div>
   )

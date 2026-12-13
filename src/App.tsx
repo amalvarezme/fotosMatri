@@ -73,7 +73,6 @@ export default function App() {
 
   const [lightboxPhoto, setLightboxPhoto] = useState<PhotoItem | null>(null)
   const [allLimit, setAllLimit] = useState(60)
-  const [customAudioActive, setCustomAudioActive] = useState(false)
 
   // Load dataset (revalidate so updated UMAP coordinates appear immediately)
   useEffect(() => {
@@ -530,7 +529,6 @@ export default function App() {
           <HighlightReel
             photos={allSelectedPhotos}
             onInspect={setLightboxPhoto}
-            onCustomAudioChange={setCustomAudioActive}
           />
         )}
 
@@ -635,7 +633,7 @@ export default function App() {
           }}
         />
       )}
-      <MusicPlayer externalPause={customAudioActive} />
+      <MusicPlayer />
     </div>
   )
 }
