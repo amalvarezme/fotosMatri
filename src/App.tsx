@@ -271,7 +271,7 @@ export default function App() {
           <div className="brand">
             <h1>{data.title}</h1>
             <span>
-              {data.total} fotografías · Explorador visual UMAP
+              19/09/2026 · {data.total} fotografías
             </span>
           </div>
         </div>

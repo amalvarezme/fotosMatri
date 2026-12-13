@@ -47,6 +47,8 @@ export function MusicPlayer({ externalPause = false }: MusicPlayerProps) {
   const playerRef = useRef<YTPlayer | null>(null)
   const readyRef = useRef(false)
   const unlockedRef = useRef(false)
+  const userPausedRef = useRef(false)
+  const userMutedRef = useRef(false)
 
   const [isPlaying, setIsPlaying] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
@@ -92,7 +94,8 @@ export function MusicPlayer({ externalPause = false }: MusicPlayerProps) {
             } else if (state === 2) {
               setIsPlaying(false)
             } else if (state === 0) {
-              // Extra safeguard to guarantee seamless looping
+              // Extra safeguard to guarantee seamless looping unless user paused
+              if (userPausedRef.current) return
               try {
                 playerRef.current?.playVideo()
               } catch {
@@ -132,24 +135,30 @@ export function MusicPlayer({ externalPause = false }: MusicPlayerProps) {
   }, [])
 
   // Unlock playback on first user click/tap anywhere if browser blocked autoplay
+  // Ignore clicks inside the music footer itself so clicking Pause/Mute is never overridden!
   useEffect(() => {
-    const unlock = () => {
-      if (unlockedRef.current || externalPause) return
+    const unlock = (ev: Event) => {
+      const target = ev.target as HTMLElement | null
+      if (target?.closest('.music-footer')) return
+      if (unlockedRef.current || userPausedRef.current || externalPause) return
       if (!readyRef.current || !playerRef.current) return
       unlockedRef.current = true
       try {
-        playerRef.current.unMute()
+        if (!userMutedRef.current) {
+          playerRef.current.unMute()
+          setIsMuted(false)
+        }
         playerRef.current.setVolume(75)
         playerRef.current.playVideo()
-        setIsMuted(false)
+        setIsPlaying(true)
         setNeedsGesture(false)
       } catch {
         // ignore
       }
     }
 
-    window.addEventListener('pointerdown', unlock, { passive: true, once: true })
-    window.addEventListener('keydown', unlock, { passive: true, once: true })
+    window.addEventListener('pointerdown', unlock, { passive: true })
+    window.addEventListener('keydown', unlock, { passive: true })
     return () => {
       window.removeEventListener('pointerdown', unlock)
       window.removeEventListener('keydown', unlock)
@@ -174,12 +183,18 @@ export function MusicPlayer({ externalPause = false }: MusicPlayerProps) {
     if (!p || !readyRef.current) return
     try {
       if (isPlaying) {
+        userPausedRef.current = true
+        setIsPlaying(false)
         p.pauseVideo()
       } else {
-        p.unMute()
-        setIsMuted(false)
-        p.playVideo()
+        userPausedRef.current = false
+        if (!userMutedRef.current) {
+          p.unMute()
+          setIsMuted(false)
+        }
+        setIsPlaying(true)
         setNeedsGesture(false)
+        p.playVideo()
       }
     } catch {
       // ignore
@@ -191,11 +206,13 @@ export function MusicPlayer({ externalPause = false }: MusicPlayerProps) {
     if (!p || !readyRef.current) return
     try {
       if (isMuted) {
-        p.unMute()
+        userMutedRef.current = false
         setIsMuted(false)
+        p.unMute()
       } else {
-        p.mute()
+        userMutedRef.current = true
         setIsMuted(true)
+        p.mute()
       }
     } catch {
       // ignore
@@ -214,7 +231,7 @@ export function MusicPlayer({ externalPause = false }: MusicPlayerProps) {
         <div className="music-info">
           <span className="music-title">Apocalyptica — Nothing Else Matters</span>
           <span className="music-sub">
-            {isPlaying ? 'En bucle · YouTube oficial' : 'Toca ▶ para iniciar música'}
+            {isPlaying ? 'En bucle · YouTube oficial' : userPausedRef.current ? 'En pausa · Toca ▶ para reanudar' : 'Toca ▶ para iniciar música'}
           </span>
         </div>
         <button className="icon-btn music-btn" onClick={togglePlay} title={isPlaying ? 'Pausar música' : 'Reproducir música'}>
