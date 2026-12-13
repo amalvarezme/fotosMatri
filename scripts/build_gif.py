@@ -1,6 +1,7 @@
 import json
 import tempfile
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
@@ -10,10 +11,14 @@ DATA_FILE = ROOT / "public" / "data" / "photos.json"
 RAW_DIR = ROOT / "data" / "thumbs_raw"
 OUT_GIF = ROOT / "public" / "resumen_boda.gif"
 
-GIF_SIZE = (1280, 720)
-GIF_COLORS = 256
-GIF_FRAME_DURATION_MS = 1800
-TITLE_DURATION_MS = 2800
+# Frame geometry shared across GIF & video builders
+FRAME_SIZE = (1280, 720)
+GIF_SIZE = (640, 360)
+GIF_COLORS = 128
+GIF_TITLE_DURATION_MS = 2200
+GIF_SLIDE_DURATION_MS = 1300
+GIF_FADE_STEPS = 2
+GIF_FADE_STEP_MS = 110
 
 SERIF_FONT_PATH = "/usr/share/fonts/truetype/noto/NotoSerifDisplay-Regular.ttf"
 SERIF_ITALIC_PATH = "/usr/share/fonts/truetype/noto/NotoSerifDisplay-Italic.ttf"
@@ -36,13 +41,36 @@ STORY_ORDER = [
 ]
 
 
+def get_ordered_selected_photos(data: dict) -> list[dict]:
+    """Return all selected photos sorted chronologically (matching HighlightReel.tsx)."""
+    selected = [p for p in data["photos"] if p.get("selected")]
+    has_dates = any(p.get("capturedAt") for p in selected)
+    if has_dates:
+        return sorted(
+            selected,
+            key=lambda p: (
+                0 if p.get("capturedAt") else 1,
+                p.get("capturedAt") or "",
+                -(p.get("score") or 0.0),
+            ),
+        )
+    ordered = []
+    for cat in STORY_ORDER:
+        group = [p for p in selected if p.get("category") == cat]
+        group.sort(key=lambda p: (p.get("pickRank") or 999, -(p.get("score") or 0.0)))
+        ordered.extend(group)
+    seen = {p["id"] for p in ordered}
+    ordered.extend([p for p in selected if p["id"] not in seen])
+    return ordered
+
+
 def fetch_highres(photo: dict, cache_dir: Path) -> Path:
     """Download high-res Drive preview (w1600) with fallback to local thumbnail."""
     dest = cache_dir / f"{photo['id']}.jpg"
     url = photo.get("previewUrl") or f"https://drive.google.com/thumbnail?id={photo['id']}&sz=w1600"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urllib.request.urlopen(req, timeout=25) as resp:
             data = resp.read()
         if data:
             dest.write_bytes(data)
@@ -54,19 +82,26 @@ def fetch_highres(photo: dict, cache_dir: Path) -> Path:
     return RAW_DIR / f"{photo['id']}.jpg"
 
 
-def make_frame(img_path: Path, size=GIF_SIZE) -> Image.Image:
+def fetch_all_highres(photos: list[dict], cache_dir: Path, max_workers: int = 8) -> list[tuple[dict, Path]]:
+    """Download high-res images concurrently while preserving input order."""
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        paths = list(pool.map(lambda p: fetch_highres(p, cache_dir), photos))
+    return [(p, path) for p, path in zip(photos, paths) if path.exists()]
+
+
+def make_frame(img_path: Path, size=FRAME_SIZE) -> Image.Image:
     with Image.open(img_path) as src:
         src = ImageOps.exif_transpose(src).convert("RGB")
         # Ambient blurred background matching the frame aspect
         bg = ImageOps.fit(src, size, method=Image.Resampling.LANCZOS)
-        blur_radius = max(18, round(size[0] * 0.025))
+        blur_radius = max(14, round(size[0] * 0.025))
         bg = bg.filter(ImageFilter.GaussianBlur(radius=blur_radius))
         # Darken background slightly so foreground pops
-        overlay = Image.new("RGB", size, (14, 13, 12))
+        overlay = Image.new("RGB", size, BG_DARK)
         bg = Image.blend(bg, overlay, 0.42)
 
         # Foreground fitted inside frame preserving aspect ratio
-        pad = max(28, round(size[0] * 0.032))
+        pad = max(16, round(size[0] * 0.032))
         fg = src.copy()
         fg.thumbnail((size[0] - pad * 2, size[1] - pad * 2), Image.Resampling.LANCZOS)
         x = (size[0] - fg.width) // 2
@@ -74,7 +109,8 @@ def make_frame(img_path: Path, size=GIF_SIZE) -> Image.Image:
 
         # Soft gold hairline border around foreground photo
         draw = ImageDraw.Draw(bg)
-        draw.rectangle([x - 2, y - 2, x + fg.width + 1, y + fg.height + 1], outline=(217, 167, 106), width=2)
+        border_w = 2 if size[0] >= 900 else 1
+        draw.rectangle([x - 2, y - 2, x + fg.width + 1, y + fg.height + 1], outline=GOLD, width=border_w)
         bg.paste(fg, (x, y))
         return bg
 
@@ -86,41 +122,40 @@ def _load_font(path: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.Image
         return ImageFont.load_default()
 
 
-def make_title_frame(size=GIF_SIZE) -> Image.Image:
+def make_title_frame(size=FRAME_SIZE) -> Image.Image:
     """Create an elegant dark & gold wedding intro slide."""
     w, h = size
-    # Warm radial glow over deep espresso base
     base = Image.new("RGB", size, BG_DARK)
     glow = Image.new("RGB", size, BG_DARK)
     gdraw = ImageDraw.Draw(glow)
     rx, ry = int(w * 0.42), int(h * 0.46)
     cx, cy = w // 2, h // 2
     gdraw.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=(46, 36, 26))
-    glow = glow.filter(ImageFilter.GaussianBlur(radius=max(60, w // 12)))
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=max(32, w // 12)))
     base = Image.blend(base, glow, 0.85)
 
     draw = ImageDraw.Draw(base)
 
     # Outer & inner gold hairline frames
-    m1 = max(26, round(w * 0.032))
-    m2 = m1 + 12
-    draw.rectangle([m1, m1, w - m1, h - m1], outline=GOLD_SOFT, width=2)
+    m1 = max(16, round(w * 0.032))
+    m2 = m1 + max(6, round(w * 0.009))
+    border_w = 2 if w >= 900 else 1
+    draw.rectangle([m1, m1, w - m1, h - m1], outline=GOLD_SOFT, width=border_w)
     draw.rectangle([m2, m2, w - m2, h - m2], outline=(110, 86, 58), width=1)
 
-    # Subtle corner diamonds
-    d = 6
+    d = max(4, round(w * 0.005))
     for px, py in [(m1, m1), (w - m1, m1), (m1, h - m1), (w - m1, h - m1)]:
         draw.polygon([(px, py - d), (px + d, py), (px, py + d), (px - d, py)], fill=GOLD)
 
-    label_font = _load_font(SANS_FONT_PATH, round(h * 0.029))
-    title_font = _load_font(SERIF_FONT_PATH, round(h * 0.118))
-    date_font = _load_font(SERIF_ITALIC_PATH, round(h * 0.062))
-    sub_font = _load_font(SANS_FONT_PATH, round(h * 0.027))
+    label_font = _load_font(SANS_FONT_PATH, max(10, round(h * 0.029)))
+    title_font = _load_font(SERIF_FONT_PATH, max(24, round(h * 0.118)))
+    date_font = _load_font(SERIF_ITALIC_PATH, max(14, round(h * 0.062)))
+    sub_font = _load_font(SANS_FONT_PATH, max(10, round(h * 0.027)))
 
     label = "N U E S T R A   B O D A"
     title = "Boda Angie & Andrés"
     date_text = "19 · 09 · 2026"
-    subtitle = "Selección de momentos"
+    subtitle = "Selección de 60 momentos"
 
     def draw_centered(text: str, y_pos: int, font, fill):
         bbox = draw.textbbox((0, 0), text, font=font)
@@ -131,12 +166,12 @@ def make_title_frame(size=GIF_SIZE) -> Image.Image:
     draw_centered(label, round(h * 0.31), label_font, GOLD)
     draw_centered(title, round(h * 0.455), title_font, IVORY)
 
-    # Divider line with center diamond
     div_y = round(h * 0.565)
     half_line = round(w * 0.14)
-    draw.line([(cx - half_line, div_y), (cx - 16, div_y)], fill=GOLD, width=2)
-    draw.line([(cx + 16, div_y), (cx + half_line, div_y)], fill=GOLD, width=2)
-    draw.polygon([(cx, div_y - 6), (cx + 6, div_y), (cx, div_y + 6), (cx - 6, div_y)], fill=GOLD)
+    gap = max(10, round(w * 0.012))
+    draw.line([(cx - half_line, div_y), (cx - gap, div_y)], fill=GOLD, width=border_w)
+    draw.line([(cx + gap, div_y), (cx + half_line, div_y)], fill=GOLD, width=border_w)
+    draw.polygon([(cx, div_y - d), (cx + d, div_y), (cx, div_y + d), (cx - d, div_y)], fill=GOLD)
 
     draw_centered(date_text, round(h * 0.65), date_font, GOLD)
     draw_centered(subtitle, round(h * 0.74), sub_font, MUTED)
@@ -144,49 +179,47 @@ def make_title_frame(size=GIF_SIZE) -> Image.Image:
     return base
 
 
+def _to_gif_frame(img: Image.Image, colors: int = GIF_COLORS) -> Image.Image:
+    return img.quantize(
+        colors=colors,
+        method=Image.Quantize.MEDIANCUT,
+        dither=Image.Dither.FLOYDSTEINBERG,
+    )
+
+
 def main():
     data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    selected = [p for p in data["photos"] if p["selected"]]
-
-    # Pick up to 3 top-ranked photos per category in story order (max ~18 frames)
-    chosen = []
-    for cat in STORY_ORDER:
-        cat_photos = [p for p in selected if p["category"] == cat]
-        cat_photos.sort(key=lambda p: (p["pickRank"] or 999, -p["score"]))
-        chosen.extend(cat_photos[:3])
-
-    chosen = chosen[:18]
-    print(f"Building {GIF_SIZE[0]}x{GIF_SIZE[1]} animated GIF ({GIF_COLORS} colors) with intro + {len(chosen)} highlights...")
-
-    def to_gif_frame(img: Image.Image) -> Image.Image:
-        return img.quantize(
-            colors=GIF_COLORS,
-            method=Image.Quantize.MEDIANCUT,
-            dither=Image.Dither.FLOYDSTEINBERG,
-        )
-
-    frames = [to_gif_frame(make_title_frame(size=GIF_SIZE))]
-    durations = [TITLE_DURATION_MS]
-    print("  Frame 0 (intro): Boda Angie & Andrés · 19 · 09 · 2026")
+    chosen = get_ordered_selected_photos(data)
+    print(
+        f"Building {GIF_SIZE[0]}x{GIF_SIZE[1]} GIF ({GIF_COLORS} colors) "
+        f"with intro + all {len(chosen)} photos and {GIF_FADE_STEPS}-step crossfades..."
+    )
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
-        for p in chosen:
-            img_path = fetch_highres(p, tmp_dir)
-            if not img_path.exists():
-                print(f"  Skipping missing {p['name']}")
-                continue
-            with Image.open(img_path) as im:
-                w, h = im.size
-            print(f"  Frame {len(frames)}/{len(chosen)}: {p['name']} ({w}x{h})")
-            frame = make_frame(img_path, size=GIF_SIZE)
-            frames.append(to_gif_frame(frame))
-            durations.append(GIF_FRAME_DURATION_MS)
+        items = fetch_all_highres(chosen, tmp_dir)
+        print(f"  Fetched {len(items)}/{len(chosen)} images.")
+
+        slides: list[tuple[Image.Image, int]] = [(make_title_frame(size=GIF_SIZE), GIF_TITLE_DURATION_MS)]
+        for p, img_path in items:
+            slides.append((make_frame(img_path, size=GIF_SIZE), GIF_SLIDE_DURATION_MS))
+
+        frames: list[Image.Image] = []
+        durations: list[int] = []
+        for idx, (slide_img, hold_ms) in enumerate(slides):
+            frames.append(_to_gif_frame(slide_img))
+            durations.append(hold_ms)
+            if idx + 1 < len(slides):
+                next_img = slides[idx + 1][0]
+                for step in range(1, GIF_FADE_STEPS + 1):
+                    alpha = step / (GIF_FADE_STEPS + 1)
+                    blended = Image.blend(slide_img, next_img, alpha)
+                    frames.append(_to_gif_frame(blended))
+                    durations.append(GIF_FADE_STEP_MS)
 
     if len(frames) <= 1:
         raise RuntimeError("No photo frames created")
 
-    # Intro 2.8s + 1.8s per photo, looping forever
     frames[0].save(
         OUT_GIF,
         save_all=True,
@@ -195,7 +228,11 @@ def main():
         loop=0,
         optimize=True,
     )
-    print(f"Saved {OUT_GIF} ({OUT_GIF.stat().st_size / 1e6:.2f} MB)")
+    total_s = sum(durations) / 1000.0
+    print(
+        f"Saved {OUT_GIF} ({OUT_GIF.stat().st_size / 1e6:.2f} MB, "
+        f"{len(slides) - 1} photos + intro, {len(frames)} frames, ~{total_s:.1f}s)"
+    )
 
 
 if __name__ == "__main__":
