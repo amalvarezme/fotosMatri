@@ -34,6 +34,8 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
   const [durationMs, setDurationMs] = useState(3500)
   const [playing, setPlaying] = useState(true)
   const [index, setIndex] = useState(0)
+  const [prevIndex, setPrevIndex] = useState<number | null>(null)
+  const [fadeId, setFadeId] = useState(0)
 
   const [musicEnabled, setMusicEnabled] = useState(false)
   const [customAudioUrl, setCustomAudioUrl] = useState<string | null>(null)
@@ -60,15 +62,36 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
     return ordered
   }, [photos, scope])
 
+  const goToIndex = (nextIdx: number) => {
+    setIndex((cur) => {
+      if (nextIdx === cur || slides.length === 0) return cur
+      setPrevIndex(cur)
+      setFadeId((n) => n + 1)
+      return (nextIdx + slides.length) % slides.length
+    })
+  }
+
   useEffect(() => {
     setIndex(0)
+    setPrevIndex(null)
   }, [scope, slides.length])
+
+  // Clear outgoing layer after crossfade completes
+  useEffect(() => {
+    if (prevIndex === null) return
+    const t = window.setTimeout(() => setPrevIndex(null), 1200)
+    return () => window.clearTimeout(t)
+  }, [prevIndex, fadeId])
 
   // Auto-advance timer
   useEffect(() => {
     if (!playing || slides.length <= 1) return
     const id = window.setInterval(() => {
-      setIndex((i) => (i + 1) % slides.length)
+      setIndex((cur) => {
+        setPrevIndex(cur)
+        setFadeId((n) => n + 1)
+        return (cur + 1) % slides.length
+      })
     }, durationMs)
     return () => window.clearInterval(id)
   }, [playing, slides.length, durationMs])
@@ -133,8 +156,8 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
   }
 
   const togglePlay = () => setPlaying((v) => !v)
-  const goPrev = () => setIndex((i) => (i - 1 + slides.length) % slides.length)
-  const goNext = () => setIndex((i) => (i + 1) % slides.length)
+  const goPrev = () => goToIndex(index - 1)
+  const goNext = () => goToIndex(index + 1)
 
   if (slides.length === 0) {
     return (
@@ -145,6 +168,7 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
   }
 
   const current = slides[index]
+  const previous = prevIndex !== null ? slides[prevIndex] : null
   const progressPct = ((index + 1) / slides.length) * 100
 
   return (
@@ -164,25 +188,53 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
         </div>
 
         <div className="reel-stage">
-          {/* Ambient blurred background matching current slide */}
+          {/* Dual-layer ambient blurred background crossfade */}
+          {previous && (
+            <img
+              key={`bg-out-${fadeId}-${previous.id}`}
+              src={previous.thumb}
+              alt=""
+              className="reel-ambient-bg reel-bg-out"
+              aria-hidden="true"
+            />
+          )}
           <img
-            key={`bg-${current.id}`}
+            key={`bg-in-${fadeId}-${current.id}`}
             src={current.thumb}
             alt=""
-            className="reel-ambient-bg"
+            className="reel-ambient-bg reel-bg-in"
             aria-hidden="true"
           />
           <div className="reel-vignette" />
 
-          {/* Active slide with Ken Burns motion */}
+          {/* Outgoing slide softly dissolves out */}
+          {previous && (
+            <div
+              key={`fg-out-${fadeId}-${previous.id}`}
+              className="reel-frame reel-crossfade-out"
+              aria-hidden="true"
+            >
+              <img
+                src={previous.previewUrl}
+                onError={(e) => { (e.currentTarget as HTMLImageElement).src = previous.thumb }}
+                alt=""
+              />
+            </div>
+          )}
+
+          {/* Incoming slide softly dissolves in with subtle Ken Burns motion */}
           <div
-            key={`fg-${current.id}`}
-            className={`reel-frame ${playing ? 'ken-burns' : ''}`}
-            style={{ animationDuration: `${durationMs + 700}ms` }}
+            key={`fg-in-${fadeId}-${current.id}`}
+            className={`reel-frame reel-crossfade-in ${playing ? 'ken-burns' : ''}`}
+            style={{ animationDuration: `${durationMs + 1100}ms` }}
             onClick={() => onInspect(current)}
             title="Clic para abrir detalles"
           >
-            <img src={current.previewUrl} onError={(e) => { (e.currentTarget as HTMLImageElement).src = current.thumb }} alt={current.name} />
+            <img
+              src={current.previewUrl}
+              onError={(e) => { (e.currentTarget as HTMLImageElement).src = current.thumb }}
+              alt={current.name}
+            />
           </div>
 
           <div className="reel-overlay-meta">
@@ -286,7 +338,7 @@ export function HighlightReel({ photos, onInspect }: HighlightReelProps) {
             <button
               key={p.id}
               className={`reel-strip-item ${i === index ? 'active' : ''}`}
-              onClick={() => setIndex(i)}
+              onClick={() => goToIndex(i)}
               title={`${i + 1}. ${p.category} — ${p.name}`}
             >
               <img src={p.thumb} alt={p.name} loading="lazy" />
